@@ -1,0 +1,44 @@
+{
+  "phase": "6",
+  "title": "Route-to-graph matching and consecutive-station path audit",
+  "input_graph": {
+    "nodes": 666,
+    "edges": 1285,
+    "components": 20
+  },
+  "route_baseline": {
+    "route_records": 7,
+    "station_occurrences": 90
+  },
+  "station_matching": {
+    "snapped_candidate": 41,
+    "manual_review": 37,
+    "unmatched_station_name": 11,
+    "outlier": 1
+  },
+  "consecutive_station_pairs": {
+    "candidate_shortest_path": 60,
+    "station_unmatched": 19,
+    "different_components": 2,
+    "station_snap_outlier": 2
+  },
+  "candidate_path_pairs": 60,
+  "candidate_path_features": 60,
+  "route_edge_union_counts": {
+    "tangerang": 43,
+    "tanjung_priok": 9,
+    "bogor": 79,
+    "cikarang_east": 72,
+    "cikarang_loop_west": 94,
+    "rangkasbitung": 66,
+    "nambo": 0
+  },
+  "critical_limitations": [
+    "The source station centroids are approximate OSM-derived locations, not official platform coordinates.",
+    "The graph uses endpoint clustering and geometric shortest paths; it does not encode switches, grade separation, track directionality, signaling, or operating permissions.",
+    "Shortest paths may choose a parallel track, freight/intercity track, yard lead, or wrong branch.",
+    "Route station order is a 2024 map baseline and must be reconciled with GAPEKA 2026 and current service variants.",
+    "Do not use these paths for live train simulation or passenger-facing ETA."
+  ],
+  "next_step": "Use official GAPEKA 2026 station sequence and train-number schedules to constrain route paths; verify ambiguous nodes and branches against authoritative infrastructure data."
+}

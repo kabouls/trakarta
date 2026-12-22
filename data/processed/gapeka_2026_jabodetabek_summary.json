@@ -1,0 +1,92 @@
+{
+  "document": "KP-DJKA 116 Tahun 2026 GAPEKA Jawa",
+  "effective_date": "2026-12-01",
+  "source_pages": {
+    "decree": 1,
+    "annex_II_start": 52,
+    "annex_III_start": 1674,
+    "jabodetabek_fleet_availability": 1778,
+    "jabodetabek_rolling_stock_details_start": 1779,
+    "annex_IV_start": 1825,
+    "commuter_line_jabodetabek_train_numbering": 1796,
+    "daop1_jabodetabek_train_list_start": 1839
+  },
+  "fleet_snapshot_date": "2026-12",
+  "fleet_availability_by_series": {
+    "205JR": {
+      "ready_use_trainsets": 79,
+      "ready_use_units": 780,
+      "maintenance_trainsets": 9,
+      "maintenance_units": 84,
+      "ready_operation_trainsets": 70,
+      "ready_operation_units": 696,
+      "formation_trainsets": 69,
+      "formation_units": 688,
+      "reserve_trainsets": 1,
+      "reserve_units": 8
+    },
+    "125CLI": {
+      "ready_use_trainsets": 11,
+      "ready_use_units": 132,
+      "maintenance_trainsets": 1,
+      "maintenance_units": 12,
+      "ready_operation_trainsets": 10,
+      "ready_operation_units": 120,
+      "formation_trainsets": 10,
+      "formation_units": 120,
+      "reserve_trainsets": 0,
+      "reserve_units": 0
+    },
+    "225CLI": {
+      "ready_use_trainsets": 6,
+      "ready_use_units": 72,
+      "maintenance_trainsets": 0,
+      "maintenance_units": 0,
+      "ready_operation_trainsets": 6,
+      "ready_operation_units": 72,
+      "formation_trainsets": 6,
+      "formation_units": 72,
+      "reserve_trainsets": 0,
+      "reserve_units": 0
+    },
+    "226CLI": {
+      "ready_use_trainsets": 2,
+      "ready_use_units": 24,
+      "maintenance_trainsets": 1,
+      "maintenance_units": 12,
+      "ready_operation_trainsets": 1,
+      "ready_operation_units": 12,
+      "formation_trainsets": 1,
+      "formation_units": 12,
+      "reserve_trainsets": 0,
+      "reserve_units": 0
+    }
+  },
+  "fleet_total": {
+    "ready_use_trainsets": 98,
+    "ready_use_units": 1008,
+    "maintenance_trainsets": 11,
+    "maintenance_units": 108,
+    "ready_operation_trainsets": 87,
+    "ready_operation_units": 900,
+    "formation_trainsets": 86,
+    "formation_units": 892,
+    "reserve_trainsets": 1,
+    "reserve_units": 8
+  },
+  "scope": "Wilayah Jabodetabek, as printed in Annex III; snapshot, not real-time availability",
+  "schedule_official_count": {
+    "regular": 1055,
+    "facultative": 24,
+    "total": 1079,
+    "kilometres_train": 45184
+  },
+  "schedule_source_page": 1839,
+  "important_caveats": [
+    "GTFS trips and GAPEKA train services use different record semantics; reconcile by train number, route, direction, stops and time, not totals alone.",
+    "The PDF contains an official fleet support inventory and trainset/carriage compositions, but it is a dated planning/support snapshot, not a live trainset assignment.",
+    "A trainset-level composition and carriage technical numbering is not proof that a particular train number is currently operated by that set.",
+    "The PDF includes a full 1,079-service DAOP 1 Jabodetabek schedule list; it must be parsed and compared trip-by-trip before replacing the GTFS timetable.",
+    "No live GPS/AVL positions are provided by this GAPEKA document."
+  ]
+}

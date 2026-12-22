@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1018"><meta name="description" content="Trakarta — prototype intelijen perjalanan KRL Jabodetabek dengan transparansi sumber dan laporan komunitas."><link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<title>Trakarta — Transit Intelligence Prototype</title>
+<style>
+:root{--bg:#0b1018;--panel:#121b27;--panel2:#172333;--line:#26374a;--text:#eaf1f8;--muted:#91a2b5;--cyan:#54d6d0;--blue:#69a9ff;--amber:#f5bd58;--red:#ff7373;--green:#70d7a0}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif}button,input,select{font:inherit}.app{max-width:1500px;margin:auto;padding:22px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}.brand{display:flex;gap:12px;align-items:center}.logo{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,#54d6d0,#4388dc);display:grid;place-items:center;color:#07121b;font-weight:900;font-size:20px}.brand h1{font-size:18px;margin:0}.brand p{margin:1px 0 0;color:var(--muted);font-size:12px}.status{border:1px solid #725d2c;background:#302718;color:#ffd68a;padding:7px 11px;border-radius:99px;font-size:11px;font-weight:800;letter-spacing:.07em}.layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(310px,.85fr);gap:16px}.main-column{display:grid;gap:16px;align-content:start;min-width:0}.panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;overflow:hidden}.panelhead{padding:16px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px}.panelhead h2{margin:0;font-size:14px}.muted{color:var(--muted)}.tiny{font-size:11px}.mapwrap{padding:14px}.map{width:100%;height:auto;min-height:420px;background:radial-gradient(ellipse at 45% 45%,#172b39,#0d1722 65%);border-radius:12px;display:block}.map text{font-family:inherit}.map .track{fill:none;stroke-width:6;stroke-linecap:round;stroke-linejoin:round;opacity:.88;vector-effect:non-scaling-stroke}.map .track-halo{fill:none;stroke:#09131d;stroke-width:13;stroke-linecap:round;stroke-linejoin:round;opacity:.72;vector-effect:non-scaling-stroke}.map .line-bogor{stroke:#e94b4b}.map .line-cikarang{stroke:#55a6e8}.map .line-rangkas{stroke:#59bd83}.map .line-tangerang{stroke:#b88755}.map .line-priok{stroke:#df83b8}.map .station-label{fill:#d9e6f2;font-size:10px;paint-order:stroke;stroke:#0b1520;stroke-width:3px;stroke-linejoin:round}.map .train-shadow{fill:#000;opacity:.42}.map .train-body{fill:#f2f7fb;stroke:#07121b;stroke-width:1.8}.map .train-stripe{stroke-width:3.2;stroke-linecap:round}.map .train-window{fill:#263d50}.map .train-headlight{fill:#fff3b0}.map .train-marker{pointer-events:auto;cursor:pointer;will-change:transform;transform-box:fill-box;transform-origin:center;outline:none}.map .train-marker:focus .train-body,.map .train-marker.is-selected .train-body{stroke:#fff;stroke-width:3.5}.map .train-marker:focus .train-shadow,.map .train-marker.is-selected .train-shadow{opacity:.8}.map .train-marker.is-hidden{display:none}.map .station-dot{fill:#eaf2f8;stroke:#142333;stroke-width:2.5;vector-effect:non-scaling-stroke}.map .station{fill:#e8f2fa;stroke:#172333;stroke-width:3}.map .train{stroke:#08131e;stroke-width:2}.map .label{fill:#d9e6f2;font-size:11px}.map .small{fill:#8fa6bb;font-size:9px}.map .city{fill:#52697f;font-size:13px;font-weight:700;letter-spacing:3px}.legend{display:flex;gap:14px;flex-wrap:wrap;padding:4px 5px 2px;color:var(--muted);font-size:11px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.timeline{padding:15px 18px;border-top:1px solid var(--line)}.timelinehead{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.time{font-size:20px;font-weight:750;font-variant-numeric:tabular-nums}.controls{display:flex;gap:7px}.btn{border:1px solid var(--line);background:var(--panel2);color:var(--text);padding:7px 11px;border-radius:9px;cursor:pointer;min-height:44px;min-width:44px}.btn.primary{background:var(--cyan);color:#07151b;border-color:var(--cyan);font-weight:800}.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}input[type=range]{width:100%;accent-color:var(--cyan)}.ticks{display:flex;justify-content:space-between;color:var(--muted);font-size:10px}.right{display:grid;gap:16px;align-content:start}.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:14px}.stat{background:var(--panel2);border-radius:11px;padding:12px}.stat strong{font-size:23px;display:block;font-variant-numeric:tabular-nums}.stat span{color:var(--muted);font-size:11px}.list{padding:5px 16px 12px}.trip{display:grid;grid-template-columns:10px 1fr auto;gap:11px;align-items:center;padding:12px 2px;border-bottom:1px solid #203044}.trip:last-child{border:0}.linebar{height:34px;width:4px;border-radius:5px}.trip strong{font-size:12px}.trip small{display:block;color:var(--muted);font-size:11px}.pill{font-size:10px;padding:4px 7px;border-radius:99px;background:#243447;color:#b8d5ee;white-space:nowrap}.report{padding:15px 17px}.reportrow{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #203044}.reportrow:last-child{border:0}.level{font-size:11px;font-weight:700}.level.high{color:var(--red)}.level.mid{color:var(--amber)}.level.low{color:var(--green)}.disclaimer{margin-top:15px;padding:12px 14px;border:1px solid #55472b;background:#211d16;border-radius:12px;color:#d8c49d;font-size:11px}.bottom{margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:16px}.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.field label{display:block;font-size:11px;color:var(--muted);margin-bottom:5px}.field select,.field input{width:100%;min-height:44px;background:#0e1722;border:1px solid var(--line);color:var(--text);padding:9px;border-radius:8px}.formbody{padding:15px 17px}.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#d9fff2;color:#06271d;padding:10px 16px;border-radius:10px;font-weight:700;display:none;box-shadow:0 8px 30px #0008}.top-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}.offline-banner{margin:-6px 0 16px;padding:10px 13px;border:1px solid #80632e;background:#2a2418;color:#ffdda0;border-radius:10px;font-size:12px}.offline-banner[hidden],#installApp[hidden]{display:none}.footer{text-align:center;color:#667b90;font-size:10px;padding:18px}.route-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.route-tools select{min-height:44px;max-width:100%}.detail{padding:14px 16px}.detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.detail-cell{background:var(--panel2);padding:10px;border-radius:10px;min-width:0}.detail-cell span{display:block;color:var(--muted);font-size:11px}.detail-cell strong{display:block;margin-top:3px;overflow-wrap:anywhere}.fleet-list{display:grid;gap:7px;padding:10px 14px 14px}.fleet-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);cursor:pointer;min-height:48px}.fleet-item[aria-pressed=true]{border-color:var(--cyan);box-shadow:inset 3px 0 var(--cyan)}.fleet-item small{display:block;color:var(--muted)}.fleet-item:focus-visible{outline:3px solid white;outline-offset:2px}.empty-state{padding:14px;color:var(--muted);font-size:12px}@media(max-width:640px){.detail-grid{grid-template-columns:1fr 1fr}.route-tools{width:100%}.route-tools select{width:100%}}@media(max-width:360px){.detail-grid{grid-template-columns:1fr}}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.right{grid-template-columns:1fr 1fr}.bottom{grid-template-columns:1fr}}@media(max-width:580px){.app{padding:12px}.top{align-items:flex-start}.status{font-size:9px}.right{grid-template-columns:1fr}.map{min-height:300px}.panelhead{padding:13px}.time{font-size:18px}.bottom{gap:12px}.formgrid{grid-template-columns:1fr}.brand h1{font-size:16px}}
+
+/* Responsive + accessibility hardening (WCAG 2.2 AA target) */
+:root{color-scheme:dark;--focus:#fff;--surface-elevated:#1a2939}
+html{scroll-behavior:smooth;scroll-padding-top:1rem}
+body{min-width:320px}
+button,select,input{font:inherit}
+button,.btn,.field select,.field input{min-height:44px}
+button{touch-action:manipulation} .map{overflow:visible} .train-marker{transition:none} @media(prefers-reduced-motion:reduce){.train-marker{transition:none}}
+:focus-visible{outline:3px solid var(--focus)!important;outline-offset:3px!important;box-shadow:0 0 0 5px #54d6d055}
+:focus:not(:focus-visible){outline:none}
+.skip-link{position:absolute;z-index:1000;top:8px;left:8px;padding:12px 16px;background:#fff;color:#101820;border-radius:8px;transform:translateY(-160%);font-weight:800}
+.skip-link:focus{transform:translateY(0)}
+.sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+button:disabled,input:disabled,select:disabled{opacity:.55;cursor:not-allowed}
+input[type=range]{min-height:44px;cursor:pointer}
+.field label{font-size:13px;font-weight:650;color:#c5d2df}
+.field select,.field input{font-size:16px}
+.panelhead h2{line-height:1.35}
+.map{min-height:clamp(250px,42vw,470px)}
+.mapwrap{min-width:0}
+.layout>* , .bottom>*{min-width:0}
+.trip,.reportrow{min-width:0;overflow-wrap:anywhere}
+.status,.pill{line-height:1.4}
+.disclaimer{line-height:1.6}
+.toast{z-index:1001;max-width:calc(100vw - 32px);width:max-content;text-align:center;overflow-wrap:anywhere}
+@media (min-width:1440px){.app{padding:28px}.layout{grid-template-columns:minmax(0,1.8fr) minmax(340px,.8fr);gap:20px}.bottom{gap:20px}.map{max-height:620px}}
+@media (max-width:900px){.app{padding:18px}.layout{grid-template-columns:minmax(0,1fr)}.right{grid-template-columns:repeat(2,minmax(0,1fr))}.right>.panel:last-child{grid-column:1/-1}.bottom{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){
+ .app{padding:12px}.top{align-items:flex-start;flex-wrap:wrap;gap:10px}.brand{min-width:0}.brand h1{font-size:17px}.brand p{font-size:12px}.status{white-space:normal;max-width:100%;font-size:10px}
+ .right{grid-template-columns:minmax(0,1fr)}.right>.panel:last-child{grid-column:auto}
+ .panel{border-radius:14px}.panelhead{align-items:flex-start;flex-wrap:wrap;padding:13px;gap:8px}.panelhead>select{width:100%}
+ .mapwrap{padding:8px}.map{min-height:230px;border-radius:9px}.legend{gap:8px 12px;padding:8px 4px;font-size:12px}
+ .timeline{padding:13px}.timelinehead{align-items:flex-start;flex-direction:column;gap:10px}.controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}.controls .btn{padding:8px 5px}
+ .stats{gap:8px;padding:10px}.stat{padding:10px}.stat strong{font-size:21px}
+ .list{padding:4px 12px 10px}.trip{grid-template-columns:8px minmax(0,1fr);gap:9px}.trip .pill{grid-column:2;justify-self:start}.trip strong{font-size:13px}
+ .formbody{padding:13px}.formgrid{grid-template-columns:minmax(0,1fr)}.field select,.field input{min-height:46px}
+ .bottom{gap:12px}.footer{padding:16px 8px}.disclaimer{font-size:12px}
+}
+@media (max-width:360px){.app{padding:8px}.logo{width:38px;height:38px}.brand{gap:8px}.time{font-size:19px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.map{min-height:200px}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+@media (forced-colors:active){.btn,.panel,.stat,.pill{border:1px solid ButtonText}.map .station{fill:CanvasText;stroke:Canvas}.map .track{stroke:LinkText}}
+
+
+.report-history{display:grid;gap:8px;margin-top:12px}.report-entry{padding:10px 12px;background:var(--panel2);border:1px solid var(--line);border-radius:9px;font-size:12px}.survey-prompt{margin-top:12px;padding:12px;border:1px solid #315c60;background:#132b31;border-radius:10px}.survey-prompt[hidden]{display:none}.journey-panel{margin:0 0 16px}.journey-body{padding:16px 18px}.journey-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.journey-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.journey-actions .btn{min-height:44px}.journey-actions .btn:disabled{opacity:.4;cursor:not-allowed}.journey-status{margin-top:12px;padding:11px 13px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);font-size:12px;color:var(--muted)}.journey-status strong{color:var(--text)}@media(max-width:640px){.journey-grid{grid-template-columns:1fr}.journey-actions{display:grid;grid-template-columns:1fr 1fr}.journey-actions .btn:first-child{grid-column:1/-1}}
+
+</style>
+</head>
+<body><a class="skip-link" href="#main-content">Lewati ke konten utama</a><main class="app" id="main-content">
+<header class="top"><div class="brand"><div class="logo" aria-hidden="true">T</div><div><h1>Trakarta</h1><p>Transit intelligence · Jabodetabek</p></div></div><div class="top-actions"><label class="sr-only" for="languageSelect">Bahasa / Language</label><select class="btn" id="languageSelect" aria-label="Bahasa / Language"><option value="id">ID</option><option value="en">EN</option></select><button class="btn" id="installApp" type="button" hidden>Install app</button><div class="status" id="connectionStatus" role="status" aria-live="polite">● SCHEDULE SIMULATION · DEMO</div></div></header><div class="offline-banner" id="offlineBanner" role="status" aria-live="polite" hidden>Offline — menampilkan aplikasi tersimpan. Data jadwal dan kondisi tetap bukan data live.</div>
+<section class="layout">
+<div class="main-column"><div class="panel"><div class="panelhead"><div><h2 data-lang="mapHeading">Peta pergerakan kereta</h2><div class="tiny muted">Pilih lintas untuk melihat armada dan posisi seluruh kereta pada lintas tersebut.</div></div><div class="route-tools"><label class="sr-only" for="lineFilter">Pilih lintas KRL</label><select id="lineFilter" class="btn" aria-label="Pilih lintas KRL"><option value="all">Semua lintas</option><option value="bogor">Bogor</option><option value="cikarang">Cikarang</option><option value="rangkas">Rangkasbitung</option><option value="tangerang">Tangerang</option><option value="priok">Tanjung Priok</option></select></div></div>
+<div class="mapwrap"><svg class="map" viewBox="0 0 760 470" role="img" aria-labelledby="mapTitle mapDesc" id="networkMap"><title id="mapTitle">Peta skematik jaringan KRL Jabodetabek</title><desc id="mapDesc">Lima koridor KRL ditampilkan dengan warna jalur. Ikon kereta bergerak tepat mengikuti garis koridor dalam simulasi jadwal, bukan posisi GPS aktual.</desc>
+<text x="30" y="38" class="city">JABODETABEK</text>
+<!-- Track underlays keep route strokes visually distinct at intersections. -->
+<g aria-hidden="true">
+<path class="track-halo" d="M115 415 C145 370 180 330 225 292 S310 235 365 205 S455 155 515 115 S600 75 665 58"/><path id="route-bogor" class="track line-bogor" d="M115 415 C145 370 180 330 225 292 S310 235 365 205 S455 155 515 115 S600 75 665 58"/>
+<path class="track-halo" d="M680 410 C610 375 565 330 520 285 S450 225 420 180 S405 125 445 95 S550 70 650 105"/><path id="route-cikarang" class="track line-cikarang" d="M680 410 C610 375 565 330 520 285 S450 225 420 180 S405 125 445 95 S550 70 650 105"/>
+<path class="track-halo" d="M55 105 C130 120 195 145 250 175 S340 220 405 255 S510 300 620 335"/><path id="route-rangkas" class="track line-rangkas" d="M55 105 C130 120 195 145 250 175 S340 220 405 255 S510 300 620 335"/>
+<path class="track-halo" d="M710 155 C640 175 580 190 520 205 S455 230 405 255"/><path id="route-tangerang" class="track line-tangerang" d="M710 155 C640 175 580 190 520 205 S455 230 405 255"/>
+<path class="track-halo" d="M405 255 C455 290 500 330 535 380 S575 420 620 435"/><path id="route-priok" class="track line-priok" d="M405 255 C455 290 500 330 535 380 S575 420 620 435"/>
+</g>
+<g aria-hidden="true">
+<circle class="station-dot" cx="115" cy="415" r="5"/><text class="station-label" x="82" y="438">Bogor</text>
+<circle class="station-dot" cx="225" cy="292" r="5"/><text class="station-label" x="177" y="311">Depok</text>
+<circle class="station-dot" cx="365" cy="205" r="6"/><text class="station-label" x="330" y="190">Manggarai</text>
+<circle class="station-dot" cx="405" cy="255" r="6"/><text class="station-label" x="414" y="274">Tanah Abang</text>
+<circle class="station-dot" cx="680" cy="410" r="5"/><text class="station-label" x="650" y="435">Cikarang</text>
+<circle class="station-dot" cx="55" cy="105" r="5"/><text class="station-label" x="25" y="88">Rangkasbitung</text>
+<circle class="station-dot" cx="710" cy="155" r="5"/><text class="station-label" x="665" y="137">Tangerang</text>
+<circle class="station-dot" cx="620" cy="435" r="5"/><text class="station-label" x="590" y="458">Tanjung Priok</text>
+<circle class="station-dot" cx="665" cy="58" r="5"/><text class="station-label" x="624" y="43">Jatinegara</text>
+</g>
+<g id="trainMarkers" aria-label="Kereta simulasi">
+<g class="train-marker" data-line="bogor" data-route="route-bogor" data-start="420" data-end="500" aria-label="Kereta simulasi jalur Bogor"><ellipse class="train-shadow" cx="0" cy="3" rx="15" ry="9"/><rect class="train-body" x="-13" y="-7" width="26" height="14" rx="5"/><path class="train-stripe" stroke="#e94b4b" d="M-8 3 H8"/><rect class="train-window" x="-8" y="-4" width="5" height="4" rx="1"/><rect class="train-window" x="1" y="-4" width="5" height="4" rx="1"/><circle class="train-headlight" cx="10" cy="-3" r="1.2"/></g>
+<g class="train-marker" data-line="cikarang" data-route="route-cikarang" data-start="430" data-end="510" aria-label="Kereta simulasi jalur Cikarang"><ellipse class="train-shadow" cx="0" cy="3" rx="15" ry="9"/><rect class="train-body" x="-13" y="-7" width="26" height="14" rx="5"/><path class="train-stripe" stroke="#55a6e8" d="M-8 3 H8"/><rect class="train-window" x="-8" y="-4" width="5" height="4" rx="1"/><rect class="train-window" x="1" y="-4" width="5" height="4" rx="1"/><circle class="train-headlight" cx="10" cy="-3" r="1.2"/></g>
+<g class="train-marker" data-line="rangkas" data-route="route-rangkas" data-start="400" data-end="480" aria-label="Kereta simulasi jalur Rangkasbitung"><ellipse class="train-shadow" cx="0" cy="3" rx="15" ry="9"/><rect class="train-body" x="-13" y="-7" width="26" height="14" rx="5"/><path class="train-stripe" stroke="#59bd83" d="M-8 3 H8"/><rect class="train-window" x="-8" y="-4" width="5" height="4" rx="1"/><rect class="train-window" x="1" y="-4" width="5" height="4" rx="1"/><circle class="train-headlight" cx="10" cy="-3" r="1.2"/></g>
+<g class="train-marker" data-line="tangerang" data-route="route-tangerang" data-start="440" data-end="500" aria-label="Kereta simulasi jalur Tangerang"><ellipse class="train-shadow" cx="0" cy="3" rx="15" ry="9"/><rect class="train-body" x="-13" y="-7" width="26" height="14" rx="5"/><path class="train-stripe" stroke="#b88755" d="M-8 3 H8"/><rect class="train-window" x="-8" y="-4" width="5" height="4" rx="1"/><rect class="train-window" x="1" y="-4" width="5" height="4" rx="1"/><circle class="train-headlight" cx="10" cy="-3" r="1.2"/></g>
+<g class="train-marker" data-line="priok" data-route="route-priok" data-start="425" data-end="475" aria-label="Kereta simulasi jalur Tanjung Priok"><ellipse class="train-shadow" cx="0" cy="3" rx="15" ry="9"/><rect class="train-body" x="-13" y="-7" width="26" height="14" rx="5"/><path class="train-stripe" stroke="#df83b8" d="M-8 3 H8"/><rect class="train-window" x="-8" y="-4" width="5" height="4" rx="1"/><rect class="train-window" x="1" y="-4" width="5" height="4" rx="1"/><circle class="train-headlight" cx="10" cy="-3" r="1.2"/></g>
+</g>
+<text x="30" y="455" class="small">Peta skematik · Kereta mengikuti geometri garis · Bukan GPS aktual</text></svg><div class="legend" aria-label="Legenda warna lintas"><span><i class="dot" style="background:#e94b4b"></i>Bogor</span><span><i class="dot" style="background:#55a6e8"></i>Cikarang</span><span><i class="dot" style="background:#59bd83"></i>Rangkasbitung</span><span><i class="dot" style="background:#b88755"></i>Tangerang</span><span><i class="dot" style="background:#df83b8"></i>Tanjung Priok</span></div></div>
+<div class="timeline"><div class="timelinehead"><div><div class="tiny muted">Waktu simulasi</div><div class="time" id="clock">07:30:00 WIB</div></div><div class="controls"><button class="btn" id="back">− 5m</button><button class="btn primary" id="play">▶ Play</button><button class="btn" id="forward">+ 5m</button></div></div><label class="sr-only" for="timeRange">Waktu simulasi dalam menit setelah tengah malam</label><input type="range" id="timeRange" min="0" max="1439" value="450" aria-describedby="timelineHelp"><div class="ticks"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:59</span></div><div class="tiny muted" id="timelineHelp" style="margin-top:8px">Simulasi ilustratif untuk prototype. Pilih kereta pada peta atau daftar armada untuk melihat detail; belum terhubung ke jadwal KRL.</div><output class="sr-only" id="timeAnnouncement" aria-live="polite" aria-atomic="true"></output></div></div>
+<div class="panel" aria-live="polite"><div class="panelhead"><div><h2 id="routeFleetTitle">Armada lintas</h2><div class="tiny muted" id="routeFleetMeta">Pilih lintas untuk melihat kereta yang sedang bergerak pada waktu simulasi.</div></div><span class="pill" id="fleetCount">— kereta</span></div><div class="fleet-list" id="fleetList"><div class="empty-state">Pilih lintas atau klik ikon kereta pada peta.</div></div></div>
+<div class="panel"><div class="panelhead"><div><h2 data-lang="trainDetailHeading">Detail kereta</h2><div class="tiny muted">Klik atau fokuskan ikon kereta pada peta.</div></div><span class="pill" id="trainDetailStatus">Belum dipilih</span></div><div class="detail" id="trainDetails"><p class="muted">Pilih kereta untuk melihat nomor perjalanan, lintas, asal–tujuan, posisi simulasi, progres perjalanan, dan laporan kepadatan.</p></div></div>
+</div><aside class="right"><div class="panel"><div class="panelhead"><h2 data-lang="networkHeading">Network overview</h2><span class="pill">Demo data</span></div><div class="stats"><div class="stat"><strong>5</strong><span>Koridor KRL target</span></div><div class="stat"><strong>—</strong><span>Kereta live</span></div><div class="stat"><strong>—</strong><span>ETA aktual</span></div><div class="stat"><strong>0</strong><span>Laporan komunitas</span></div></div></div>
+<div class="panel"><div class="panelhead"><h2>Perjalanan simulasi</h2><span class="tiny muted">Contoh tampilan</span></div><div class="list"><div class="trip"><i class="linebar" style="background:#59c8bd"></i><div><strong>Bogor → Jakarta Kota</strong><small>Contoh perjalanan · bukan jadwal resmi</small></div><span class="pill">SIMULATED</span></div><div class="trip"><i class="linebar" style="background:#69a9ff"></i><div><strong>Cikarang → Kampung Bandan</strong><small>Contoh perjalanan · bukan jadwal resmi</small></div><span class="pill">SIMULATED</span></div><div class="trip"><i class="linebar" style="background:#d68cff"></i><div><strong>Rangkasbitung → Tanah Abang</strong><small>Contoh perjalanan · bukan jadwal resmi</small></div><span class="pill">SIMULATED</span></div></div></div>
+<div class="panel"><div class="panelhead"><h2 data-lang="communityHeading">Community conditions</h2><span class="pill">No live reports</span></div><div class="report"><div class="reportrow"><span>Platform crowd</span><span class="level">Belum ada data</span></div><div class="reportrow"><span>Carriage occupancy</span><span class="level">Belum ada data</span></div><div class="reportrow"><span>Service disruption</span><span class="level">Belum ada data</span></div><p class="tiny muted">Laporan komunitas akan ditampilkan setelah tersedia. Tidak ada kondisi yang diasumsikan.</p></div></div></aside></section>
+
+<section class="panel journey-panel" aria-labelledby="journeyHeading">
+  <div class="panelhead">
+    <div><h2 id="journeyHeading" data-lang="journeyHeading">Active Journey</h2><div class="tiny muted" data-lang="journeySubheading">Manual check-ins · No GPS required</div></div>
+    <span class="pill" id="journeyState">Not started</span>
+  </div>
+  <div class="journey-body">
+    <p class="tiny muted">Choose your origin and destination. Starting a journey does not request location access. Boarding and arrival are only recorded when you confirm them.</p>
+    <div class="journey-grid">
+      <div class="field"><label for="journeyOrigin">Origin station</label><select id="journeyOrigin"></select></div>
+      <div class="field"><label for="journeyDestination">Destination station</label><select id="journeyDestination"></select></div>
+    </div>
+    <div class="journey-actions">
+      <button class="btn primary" id="journeyStart" type="button" data-lang="journeyStart">Start journey</button>
+      <button class="btn" id="journeyBoard" type="button" disabled data-lang="journeyBoard">Confirm boarding</button>
+      <button class="btn" id="journeyArrive" type="button" disabled data-lang="journeyArrive">Confirm arrival</button>
+      <button class="btn" id="journeyCancel" type="button" disabled data-lang="journeyCancel">Cancel</button>
+    </div>
+    <div class="journey-status" id="journeyMessage" role="status" aria-live="polite">No journey is active. Your location is not being accessed.</div>
+  </div>
+</section>
+
+<section class="bottom"><div class="panel"><div class="panelhead"><h2 data-lang="reportHeading">Laporan kondisi perjalanan</h2><span class="pill" id="reportCount">0 laporan lokal</span></div><div class="formbody"><p class="tiny muted">Laporan peron dapat dibuat kapan saja. Laporan kondisi kereta dan gerbong memerlukan perjalanan aktif serta konfirmasi naik manual.</p><div class="formgrid"><div class="field"><label for="station">Stasiun / perjalanan</label><select id="station"><option value="Manggarai">Manggarai</option><option value="Tanah Abang">Tanah Abang</option><option value="Depok">Depok</option><option value="Bekasi">Bekasi</option><option value="Bogor">Bogor</option><option value="Tangerang">Tangerang</option></select></div><div class="field"><label for="condition">Jenis laporan</label><select id="condition"><option value="PLATFORM_CROWD">Kepadatan peron</option><option value="QUEUE">Antrean</option><option value="TRAIN_CROWD">Kepadatan kereta</option><option value="CARRIAGE_CROWD">Kepadatan gerbong</option><option value="DISRUPTION">Pengamatan gangguan</option></select></div><div class="field" id="crowdField"><label for="crowd">Kepadatan</label><select id="crowd"><option value="1">Sangat lengang</option><option value="2">Lengang</option><option value="3" selected>Normal</option><option value="4">Padat</option><option value="5">Sangat padat</option></select></div><div class="field" id="carriageField" hidden><label for="carriage">Nomor gerbong</label><select id="carriage"><option value="">Pilih gerbong</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option></select></div><div class="field" id="seatField" hidden><label for="seatAvailability">Ketersediaan kursi</label><select id="seatAvailability"><option value="UNKNOWN">Tidak diketahui</option><option value="MANY">Banyak terlihat</option><option value="SOME">Sebagian tersedia</option><option value="NONE_OBSERVED">Tidak terlihat tersedia</option></select></div></div><button class="btn primary" id="submit" data-lang="reportSubmit" style="margin-top:12px;width:100%">Kirim laporan lokal</button><p class="tiny muted" id="reportFeedback" role="status" aria-live="polite">Laporan hanya tersimpan di memori halaman ini, tidak dikirim ke server, dan hilang saat halaman ditutup atau dimuat ulang.</p><div id="reportHistory" class="report-history" aria-live="polite"></div></div></div>
+<div class="panel"><div class="panelhead"><h2 data-lang="integrityHeading">Product data integrity</h2><span class="pill">Always visible</span></div><div class="report"><div class="reportrow"><span>Schedule source</span><b class="level">Not connected</b></div><div class="reportrow"><span>Train position source</span><b class="level">Simulation only</b></div><div class="reportrow"><span>Track geometry</span><b class="level">Schematic demo</b></div><div class="reportrow"><span>Community backend</span><b class="level">Not connected</b></div><div class="disclaimer">This is an interactive product prototype with illustrative data. It is not an official KAI/KCI service and must not be used to make real travel decisions.</div></div></div></section>
+<div class="footer">Trakarta · Independent transit intelligence prototype · © 2026</div></main><div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const localeText={
+    id:{mapHeading:'Peta pergerakan kereta',fleetHeading:'Armada lintas',trainDetailHeading:'Detail kereta',networkHeading:'Ringkasan jaringan',communityHeading:'Kondisi komunitas',journeyHeading:'Perjalanan aktif',journeySubheading:'Check-in manual · Tanpa GPS',journeyStart:'Mulai perjalanan',journeyBoard:'Konfirmasi naik',journeyArrive:'Konfirmasi tiba',journeyCancel:'Batalkan',reportHeading:'Laporan kondisi perjalanan',integrityHeading:'Integritas data produk',reportSubmit:'Kirim laporan lokal'},
+    en:{mapHeading:'Train movement map',fleetHeading:'Line fleet',trainDetailHeading:'Train details',networkHeading:'Network overview',communityHeading:'Community conditions',journeyHeading:'Active journey',journeySubheading:'Manual check-ins · No GPS required',journeyStart:'Start journey',journeyBoard:'Confirm boarding',journeyArrive:'Confirm arrival',journeyCancel:'Cancel',reportHeading:'Journey condition reports',integrityHeading:'Product data integrity',reportSubmit:'Submit local report'}
+  };
+  const languageSelect=$('languageSelect');
+  const setLanguage=(language)=>{const selected=localeText[language]?language:'id';document.documentElement.lang=selected;document.querySelectorAll('[data-lang]').forEach(node=>{const value=localeText[selected][node.dataset.lang];if(value)node.textContent=value;});};
+  languageSelect.addEventListener('change',()=>setLanguage(languageSelect.value));
+  setLanguage('id');
+  const range = $('timeRange'), clock = $('clock'), play = $('play');
+  const markersRoot = $('trainMarkers'), lineFilter = $('lineFilter');
+  const announcement = $('timeAnnouncement'), reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const lineInfo = {
+    bogor:{name:'Bogor Line',color:'#e94b4b',origin:'Bogor',destination:'Jakarta Kota'},
+    cikarang:{name:'Cikarang Line',color:'#55a6e8',origin:'Cikarang',destination:'Kampung Bandan'},
+    rangkas:{name:'Rangkasbitung Line',color:'#59bd83',origin:'Rangkasbitung',destination:'Tanah Abang'},
+    tangerang:{name:'Tangerang Line',color:'#b88755',origin:'Tangerang',destination:'Duri'},
+    priok:{name:'Tanjung Priok Line',color:'#df83b8',origin:'Tanjung Priok',destination:'Jakarta Kota'}
+  };
+  const crowdLabels = ['Lengang','Normal','Padat','Sangat padat'];
+  const paths = new Map();
+  document.querySelectorAll('path[id^="route-"]').forEach(path => {
+    const length = path.getTotalLength();
+    // Sample route geometry once. Frame updates interpolate a small lookup table instead of
+    // repeatedly asking SVG for path geometry, reducing work on older CPUs and mobile GPUs.
+    const samples = new Array(161);
+    for (let i=0;i<samples.length;i++) {
+      const pt = path.getPointAtLength(length * i / (samples.length - 1));
+      samples[i] = {x:pt.x,y:pt.y};
+    }
+    paths.set(path.id,{element:path,length,samples});
+  });
+  let simulationMinutes = Number(range.value), playing = false, rafId = 0, lastFrame = 0, lastPaint = 0;
+  const lowPowerDevice = (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4) || (navigator.deviceMemory && navigator.deviceMemory <= 4) || Boolean(navigator.connection && navigator.connection.saveData);
+  const frameInterval = lowPowerDevice ? 1000 / 30 : 1000 / 60;
+  let selectedTrainId = null, lastFleetKey = '', lastDetailsMinute = -1;
+  const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+  const formatClock=value=>{const m=((Math.floor(value)%1440)+1440)%1440;return `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}:00 WIB`;};
+
+  // The prototype uses explicitly illustrative trips. A production feed will replace this array.
+  const seedMarkers=[...markersRoot.querySelectorAll('.train-marker')];
+  const trains=[];
+  seedMarkers.forEach((seed,index)=>{
+    const line=seed.dataset.line;
+    for(let i=0;i<5;i++){
+      const marker=i===0?seed:seed.cloneNode(true);
+      if(i>0) markersRoot.appendChild(marker);
+      const start=360 + ((index*11 + i*17) % 95);
+      const duration=65 + ((i*7+index*3)%25);
+      const id=`${line.toUpperCase()}-${String(i+1).padStart(2,'0')}`;
+      const crowd=(index+i*2)%4;
+      marker.dataset.trainId=id;
+      marker.dataset.start=String(start);
+      marker.dataset.end=String(start+duration);
+      marker.dataset.crowd=String(crowd);
+      marker.dataset.tripIndex=String(i);
+      marker.setAttribute('role','button');
+      marker.setAttribute('tabindex','0');
+      marker.setAttribute('aria-label',`Kereta simulasi ${id}, lintas ${lineInfo[line].name}. Pilih untuk melihat detail.`);
+      marker.setAttribute('aria-pressed','false');
+      marker.style.pointerEvents='auto';
+      trains.push({id,line,marker,start,end:start+duration,crowd,origin:lineInfo[line].origin,destination:lineInfo[line].destination});
+    }
+  });
+  const visibleAt=(train,minute)=>minute>=train.start && minute<=train.end;
+  function pointAt(samples,fraction){
+    const scaled=clamp(fraction,0,1)*(samples.length-1),idx=Math.min(samples.length-2,Math.floor(scaled)),mix=scaled-idx;
+    const a=samples[idx],b=samples[idx+1];
+    return {x:a.x+(b.x-a.x)*mix,y:a.y+(b.y-a.y)*mix};
+  }
+  function positionTrain(train,minute){
+    const route=paths.get(`route-${train.line}`); if(!route)return;
+    const visible=visibleAt(train,minute) && (lineFilter.value==='all'||lineFilter.value===train.line);
+    const marker=train.marker;
+    if(marker.classList.contains('is-hidden')===visible) marker.classList.toggle('is-hidden',!visible);
+    marker.setAttribute('aria-hidden',String(!visible));
+    if(!visible)return;
+    const fraction=(minute-train.start)/(train.end-train.start);
+    const point=pointAt(route.samples,fraction);
+    const before=pointAt(route.samples,clamp(fraction-.004,0,1));
+    const after=pointAt(route.samples,clamp(fraction+.004,0,1));
+    const angle=Math.atan2(after.y-before.y,after.x-before.x)*180/Math.PI;
+    marker.setAttribute('transform',`translate(${point.x.toFixed(2)} ${point.y.toFixed(2)}) rotate(${angle.toFixed(1)})`);
+  }
+  function trainPositionLabel(train){
+    const progress=clamp((simulationMinutes-train.start)/(train.end-train.start),0,1);
+    const lineStops={bogor:['Bogor','Depok','Manggarai','Jakarta Kota'],cikarang:['Cikarang','Bekasi','Jatinegara','Kampung Bandan'],rangkas:['Rangkasbitung','Serpong','Tanah Abang'],tangerang:['Tangerang','Batu Ceper','Duri'],priok:['Tanjung Priok','Kampung Bandan','Jakarta Kota']}[train.line];
+    return lineStops[Math.min(lineStops.length-1,Math.floor(progress*lineStops.length))];
+  }
+  function renderDetails(train){
+    const panel=$('trainDetails'),status=$('trainDetailStatus');
+    if(!train){panel.innerHTML='<p class="muted">Pilih kereta untuk melihat nomor perjalanan, lintas, asal–tujuan, posisi simulasi, progres perjalanan, dan laporan kepadatan.</p>';status.textContent='Belum dipilih';return;}
+    const crowd=crowdLabels[train.crowd];
+    const progress=Math.round(clamp((simulationMinutes-train.start)/(train.end-train.start),0,1)*100);
+    const position=visibleAt(train,simulationMinutes)?trainPositionLabel(train):'Di luar jendela simulasi';
+    status.textContent='SIMULATED';
+    panel.innerHTML=`<div class="detail-grid"><div class="detail-cell"><span>Nomor perjalanan demo</span><strong>${train.id}</strong></div><div class="detail-cell"><span>Lintas</span><strong>${lineInfo[train.line].name}</strong></div><div class="detail-cell"><span>Asal → tujuan</span><strong>${train.origin} → ${train.destination}</strong></div><div class="detail-cell"><span>Posisi perkiraan demo</span><strong>${position}</strong></div><div class="detail-cell"><span>Kepadatan</span><strong>${crowd} · ilustratif</strong></div><div class="detail-cell"><span>Progres simulasi</span><strong>${progress}%</strong></div></div><p class="tiny muted" style="margin:12px 0 0">Posisi dan kepadatan ini data ilustratif untuk menguji antarmuka. Bukan identitas rangkaian, GPS, jadwal, atau kondisi aktual KAI.</p>`;
+  }
+  function selectTrain(train,focusPanel=false){
+    selectedTrainId=train.id;
+    trains.forEach(t=>{const selected=t.id===train.id;t.marker.classList.toggle('is-selected',selected);t.marker.setAttribute('aria-pressed',String(selected));});
+    renderDetails(train);lastDetailsMinute=Math.floor(simulationMinutes);
+    if(focusPanel && window.matchMedia('(max-width: 900px)').matches) $('trainDetails').scrollIntoView({behavior:reducedMotion.matches?'auto':'smooth',block:'nearest'});
+    renderFleet(true);
+  }
+  function renderFleet(force=false){
+    const line=lineFilter.value;
+    const key=`${line}|${Math.floor(simulationMinutes)}|${selectedTrainId}`;
+    if(!force&&key===lastFleetKey)return;lastFleetKey=key;
+    const active=trains.filter(t=>(line==='all'||t.line===line)&&visibleAt(t,simulationMinutes));
+    $('routeFleetTitle').textContent=line==='all'?'Kereta pada seluruh lintas':`Armada ${lineInfo[line].name}`;
+    $('routeFleetMeta').textContent=`${formatClock(simulationMinutes)} · ${active.length} kereta simulasi pada waktu terpilih`;
+    $('fleetCount').textContent=`${active.length} kereta`;
+    const list=$('fleetList');
+    if(!active.length){list.innerHTML='<div class="empty-state">Tidak ada kereta demo yang aktif pada waktu simulasi ini. Geser timeline atau pilih lintas lain.</div>';return;}
+    list.innerHTML=active.map(t=>`<button class="fleet-item" type="button" data-select-train="${t.id}" aria-pressed="${t.id===selectedTrainId}"><span><strong>${t.id}</strong><small>${lineInfo[t.line].name} · ${trainPositionLabel(t)}</small></span><span class="pill">${crowdLabels[t.crowd]}</span></button>`).join('');
+  }
+  function render(announce=false){
+    simulationMinutes=clamp(simulationMinutes,0,1439);
+    range.value=String(Math.floor(simulationMinutes));clock.textContent=formatClock(simulationMinutes);
+    trains.forEach(train=>positionTrain(train,simulationMinutes));
+    renderFleet();
+    if(selectedTrainId && Math.floor(simulationMinutes)!==lastDetailsMinute){const selected=trains.find(t=>t.id===selectedTrainId);if(selected)renderDetails(selected);lastDetailsMinute=Math.floor(simulationMinutes);}
+    if(announce)announcement.textContent=`Waktu simulasi ${clock.textContent}`;
+  }
+  function stop(){playing=false;if(rafId)cancelAnimationFrame(rafId);rafId=0;lastFrame=0;play.textContent='▶ Play';play.setAttribute('aria-label','Mulai simulasi');}
+  function frame(timestamp){if(!playing)return;if(!lastFrame)lastFrame=timestamp;if(timestamp-lastPaint<frameInterval){rafId=requestAnimationFrame(frame);return;}const delta=Math.min((timestamp-lastFrame)/1000,.05);lastFrame=timestamp;lastPaint=timestamp;simulationMinutes+=delta*5.5;if(simulationMinutes>=1439)simulationMinutes=0;render(false);rafId=requestAnimationFrame(frame);}
+  markersRoot.addEventListener('click',event=>{const marker=event.target.closest('.train-marker');if(!marker)return;const train=trains.find(t=>t.marker===marker);if(train)selectTrain(train,true);});
+  markersRoot.addEventListener('keydown',event=>{if(event.key!=='Enter'&&event.key!==' ')return;const marker=event.target.closest('.train-marker');if(!marker)return;event.preventDefault();const train=trains.find(t=>t.marker===marker);if(train)selectTrain(train,true);});
+  $('fleetList').addEventListener('click',event=>{const button=event.target.closest('[data-select-train]');if(!button)return;const train=trains.find(t=>t.id===button.dataset.selectTrain);if(train){selectTrain(train);train.marker.focus({preventScroll:true});}});
+  range.addEventListener('input',()=>{stop();simulationMinutes=Number(range.value);render(true);},{passive:true});
+  $('back').addEventListener('click',()=>{stop();simulationMinutes=clamp(simulationMinutes-5,0,1439);render(true);});
+  $('forward').addEventListener('click',()=>{stop();simulationMinutes=clamp(simulationMinutes+5,0,1439);render(true);});
+  play.addEventListener('click',()=>{if(playing){stop();return;}if(reducedMotion.matches){announcement.textContent='Animasi otomatis dinonaktifkan sesuai preferensi pengurangan gerakan perangkat.';return;}playing=true;play.textContent='Ⅱ Pause';play.setAttribute('aria-label','Jeda simulasi');lastFrame=0;lastPaint=0;rafId=requestAnimationFrame(frame);});
+  lineFilter.addEventListener('change',()=>{const line=lineFilter.value; if(selectedTrainId){const selected=trains.find(t=>t.id===selectedTrainId);if(selected&&line!=='all'&&selected.line!==line){selectedTrainId=null;lastDetailsMinute=-1;renderDetails(null);}}render(true);});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&playing)stop();});
+  reducedMotion.addEventListener?.('change',()=>{if(reducedMotion.matches&&playing)stop();});
+  const localReports=[];
+  const conditionSelect=$('condition');
+  const updateReportFields=()=>{const type=conditionSelect.value;const carriage=type==='CARRIAGE_CROWD';$('carriageField').hidden=!carriage;$('seatField').hidden=!carriage;$('crowdField').hidden=!['PLATFORM_CROWD','TRAIN_CROWD','CARRIAGE_CROWD'].includes(type);};
+  conditionSelect.addEventListener('change',updateReportFields);updateReportFields();
+  $('submit').addEventListener('click',()=>{
+    const type=conditionSelect.value, onboard=activeJourney&&activeJourney.status==='ONBOARD';
+    const location=$('station').value, carriage=Number($('carriage').value), level=Number($('crowd').value);
+    if(['TRAIN_CROWD','CARRIAGE_CROWD'].includes(type)&&!onboard){$('reportFeedback').textContent='Konfirmasi naik pada Active Journey diperlukan untuk laporan kondisi kereta/gerbong.';return;}
+    if(type==='CARRIAGE_CROWD'&&(!carriage||carriage<1||carriage>12)){$('reportFeedback').textContent='Pilih nomor gerbong yang valid (1–12).';return;}
+    const report={id:`local-${localReports.length+1}`,reportType:type,location,carriageIndex:type==='CARRIAGE_CROWD'?carriage:null,level:['QUEUE','DISRUPTION'].includes(type)?null:level,seatAvailability:type==='CARRIAGE_CROWD'?$('seatAvailability').value:null,trainInstanceId:onboard?activeJourney.localInstanceId:null,evidence:'USER_DECLARATION',submittedAt:new Date().toISOString(),expiresAt:new Date(Date.now()+20*60000).toISOString(),persistence:'MEMORY_ONLY'};
+    localReports.unshift(report);$('reportCount').textContent=`${localReports.length} laporan lokal`;
+    $('reportFeedback').textContent='Laporan tercatat sementara di sesi ini. Belum dikirim atau dibagikan kepada pengguna lain.';
+    const item=document.createElement('div');item.className='report-entry';item.textContent=`${report.location} · ${type.replaceAll('_',' ')}${report.carriageIndex?` · Gerbong ${report.carriageIndex}`:''} · ${new Date(report.submittedAt).toLocaleTimeString('id-ID')} · lokal`; $('reportHistory').prepend(item);
+  });
+
+  // Manual journey state is intentionally in-memory only in this prototype.
+  // It never requests geolocation and does not claim physical presence.
+  const journeyStations = [
+    'Jakarta Kota','Jayakarta','Mangga Besar','Sawah Besar','Juanda','Gambir','Gondangdia','Cikini',
+    'Manggarai','Matraman','Jatinegara','Tebet','Cawang','Duren Kalibata','Pasar Minggu Baru',
+    'Pasar Minggu','Tanjung Barat','Lenteng Agung','Universitas Pancasila','Universitas Indonesia',
+    'Pondok Cina','Depok Baru','Depok','Citayam','Bojonggede','Cilebut','Bogor','Pondok Rajeg',
+    'Cibinong','Gunung Putri','Nambo','Kampung Bandan','Angke','Duri','Tanah Abang','Palmerah',
+    'Kebayoran','Pondok Ranji','Jurangmangu','Sudimara','Rawa Buntu','Serpong','Cisauk','Cicayur',
+    'Jatake','Parung Panjang','Cilejit','Daru','Tenjo','Tigaraksa','Cikoya','Maja','Citeras',
+    'Rangkasbitung','Grogol','Pesing','Taman Kota','Bojong Indah','Rawa Buaya','Kalideres','Poris',
+    'Batuceper','Tanah Tinggi','Tangerang','Tanjung Priok','Ancol','Kemayoran','Pasar Senen'
+  ];
+  const originSelect=$('journeyOrigin'), destinationSelect=$('journeyDestination');
+  const journeyState=$('journeyState'), journeyMessage=$('journeyMessage');
+  const journeyStart=$('journeyStart'), journeyBoard=$('journeyBoard'), journeyArrive=$('journeyArrive'), journeyCancel=$('journeyCancel');
+  const addStationOptions=(select,placeholder)=>{
+    select.innerHTML=`<option value="">${placeholder}</option>`+journeyStations.map(s=>`<option value="${s}">${s}</option>`).join('');
+  };
+  addStationOptions(originSelect,'Choose origin');
+  addStationOptions(destinationSelect,'Choose destination');
+  let activeJourney=null;
+  const setJourneyMessage=(message)=>{journeyMessage.textContent=message;};
+  const updateJourneyControls=()=>{
+    const active=Boolean(activeJourney);
+    journeyStart.disabled=active;
+    originSelect.disabled=active;
+    destinationSelect.disabled=active;
+    journeyBoard.disabled=!active||activeJourney.status!=='WAITING_TO_BOARD';
+    journeyArrive.disabled=!active||activeJourney.status!=='ONBOARD';
+    journeyCancel.disabled=!active;
+    journeyState.textContent=!active?'Not started':activeJourney.status==='WAITING_TO_BOARD'?'Waiting to board':activeJourney.status==='ONBOARD'?'Journey active':'Arrived';
+  };
+  journeyStart.addEventListener('click',()=>{
+    const origin=originSelect.value,destination=destinationSelect.value;
+    if(!origin||!destination){setJourneyMessage('Choose both an origin and destination first.');return;}
+    if(origin===destination){setJourneyMessage('Origin and destination must be different.');return;}
+    activeJourney={localInstanceId:`journey-${Date.now()}`,origin,destination,status:'WAITING_TO_BOARD',startedAt:new Date().toISOString(),boardedAt:null,arrivedAt:null};
+    setJourneyMessage(`Journey created: ${origin} → ${destination}. Confirm boarding only after you have boarded. No GPS was requested.`);
+    updateJourneyControls();
+  });
+  journeyBoard.addEventListener('click',()=>{
+    if(!activeJourney||activeJourney.status!=='WAITING_TO_BOARD')return;
+    activeJourney.boardedAt=new Date().toISOString();activeJourney.status='ONBOARD';
+    setJourneyMessage(`Boarding confirmed by you at ${new Date(activeJourney.boardedAt).toLocaleTimeString('id-ID')}. This is a user declaration, not GPS evidence.`);
+    updateJourneyControls();
+  });
+  journeyArrive.addEventListener('click',()=>{
+    if(!activeJourney||activeJourney.status!=='ONBOARD')return;
+    activeJourney.arrivedAt=new Date().toISOString();activeJourney.status='ARRIVED';
+    setJourneyMessage(`Arrival at ${activeJourney.destination} confirmed by you. This prototype does not verify physical presence. The session is not saved after closing or refreshing this page.`);
+    activeJourney=null;
+    updateJourneyControls();
+    journeyState.textContent='Completed';
+  });
+  journeyCancel.addEventListener('click',()=>{
+    if(!activeJourney)return;
+    const origin=activeJourney.origin,destination=activeJourney.destination;
+    activeJourney=null;updateJourneyControls();
+    setJourneyMessage(`Journey ${origin} → ${destination} cancelled. No location data was collected.`);
+  });
+  updateJourneyControls();
+
+  // PWA: install prompt is opt-in; offline mode only guarantees the cached app shell.
+  const installButton=$('installApp');
+  const connectionStatus=$('connectionStatus');
+  const offlineBanner=$('offlineBanner');
+  let installPrompt=null;
+  const updateConnection=()=>{
+    const online=navigator.onLine;
+    connectionStatus.textContent=online?'PROTOTYPE · SIMULATED DATA':'OFFLINE · CACHED APP';
+    offlineBanner.hidden=online;
+  };
+  window.addEventListener('online',updateConnection);
+  window.addEventListener('offline',updateConnection);
+  updateConnection();
+  window.addEventListener('beforeinstallprompt',event=>{
+    event.preventDefault(); installPrompt=event; installButton.hidden=false;
+  });
+  installButton.addEventListener('click',async()=>{
+    if(!installPrompt)return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    installPrompt=null; installButton.hidden=true;
+  });
+  window.addEventListener('appinstalled',()=>{installButton.hidden=true;installPrompt=null;});
+  if('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
+    window.addEventListener('load',()=>navigator.serviceWorker.register('./service-worker.js').catch(()=>{
+      connectionStatus.textContent=navigator.onLine?'PROTOTYPE · OFFLINE CACHE UNAVAILABLE':'OFFLINE · CACHE NOT READY';
+    }));
+  }
+  render();
+})();
+</script></body></html>

@@ -1,0 +1,119 @@
+{
+  "manifest_version": "1.0",
+  "generated_at": "2026-12-22",
+  "coordinate_reference": "WGS84 longitude, latitude (GeoJSON)",
+  "items": [
+    {
+      "id": "raw_osm_expanded",
+      "path": "data/geospatial/raw_osm_expanded.geojson",
+      "bytes": 2124444,
+      "sha256": "c48bd48819e3ee3df7323b7ec4beda24406d2af0a6ed600e2e1431d928fc3b2c",
+      "status": "candidate_or_research_only",
+      "warning": "Not an authoritative operational network unless explicitly stated otherwise."
+    },
+    {
+      "id": "raw_osm_original",
+      "path": "data/geospatial/raw_osm_original.geojson",
+      "bytes": 2007590,
+      "sha256": "35f01a72aadf9b706f87b878b4a92f6f5e3b8457961a1416b505e26cf561c57a",
+      "status": "candidate_or_research_only",
+      "warning": "Not an authoritative operational network unless explicitly stated otherwise."
+    },
+    {
+      "id": "krl_electrified_candidates",
+      "path": "data/geospatial/krl_electrified_candidates.geojson",
+      "bytes": 1143954,
+      "sha256": "bc64baf483661a514d4957dec1abf2744595d1ee57f82c6e6214f06aab0c6f97",
+      "status": "candidate_or_research_only",
+      "warning": "Not an authoritative operational network unless explicitly stated otherwise."
+    },
+    {
+      "id": "krl_running_track_candidates",
+      "path": "data/geospatial/krl_running_track_candidates.geojson",
+      "bytes": 1020934,
+      "sha256": "fe7748a40181bdf56e899d9db93c083ac6371121454834647c6535ce2d7240f8",
+      "status": "candidate_or_research_only",
+      "warning": "Not an authoritative operational network unless explicitly stated otherwise."
+    },
+    {
+      "id": "krl_confirmed_1500v_1067mm_candidates",
+      "path": "data/geospatial/krl_confirmed_1500v_1067mm_candidates.geojson",
+      "bytes": 1140330,
+      "sha256": "9290d437ce3712466d75e3f2a7a250d5e2bd76facd87adb0918e5f338fa43f93",
+      "status": "candidate_or_research_only",
+      "warning": "Not an authoritative operational network unless explicitly stated otherwise."
+    },
+    {
+      "id": "station_stop_positions_candidates",
+      "path": "data/geospatial/station_stop_positions_candidates.geojson",
+      "bytes": 61168,
+      "sha256": "128441368e99e8958f61d8ed3338caa84b5b193970161b0c5079d6de090ca87d",
+      "status": "candidate_or_research_only",
+      "warning": "Not an authoritative operational network unless explicitly stated otherwise."
+    },
+    {
+      "id": "station_centroids_candidates",
+      "path": "data/geospatial/station_centroids_candidates.geojson",
+      "bytes": 20282,
+      "sha256": "45b4706d3ab32274a4faef6fbe97fd37605b612d3310a6ddbd58cc3b33d29b94",
+      "status": "candidate_or_research_only",
+      "warning": "Not an authoritative operational network unless explicitly stated otherwise."
+    },
+    {
+      "id": "topology_edges_candidate",
+      "path": "data/geospatial/topology_edges_candidate.geojson",
+      "bytes": 1122949,
+      "sha256": "469a288c65f26175d3193ae3cdc4da4a524caad526137c8396db3781aadbef7a",
+      "status": "candidate_or_research_only",
+      "warning": "Not an authoritative operational network unless explicitly stated otherwise."
+    },
+    {
+      "id": "topology_nodes_candidate",
+      "path": "data/geospatial/topology_nodes_candidate.geojson",
+      "bytes": 154223,
+      "sha256": "26c25ec0d997ce8ef4eee15e4c1c75070227978158247776c13fd2c5dffe75c0",
+      "status": "candidate_or_research_only",
+      "warning": "Not an authoritative operational network unless explicitly stated otherwise."
+    },
+    {
+      "id": "station_track_proximity",
+      "path": "data/geospatial/station_track_proximity.geojson",
+      "bytes": 36847,
+      "sha256": "208d90328083daa1282e3a0656859d6452b53120d383a88acda0987941bd39fd",
+      "status": "candidate_or_research_only",
+      "warning": "Not an authoritative operational network unless explicitly stated otherwise."
+    },
+    {
+      "id": "station_snap_review",
+      "path": "data/geospatial/station_snap_review.geojson",
+      "bytes": 50902,
+      "sha256": "717ba0bd96423cc15f713e82e3d6f8653d070508268d66a708e2c54e036cf2b3",
+      "status": "candidate_or_research_only",
+      "warning": "Not an authoritative operational network unless explicitly stated otherwise."
+    },
+    {
+      "id": "consecutive_station_candidate_paths_phase6",
+      "path": "data/geospatial/consecutive_station_candidate_paths_phase6.geojson",
+      "bytes": 38276,
+      "sha256": "b1426813c7428b34fef8554d00d8bb6bcd887950b4a5c419ba8055c1f88f4476",
+      "status": "candidate_or_research_only",
+      "warning": "Not an authoritative operational network unless explicitly stated otherwise."
+    },
+    {
+      "id": "gapeka2026_corridor_path_candidates_phase8",
+      "path": "data/geospatial/gapeka2026_corridor_path_candidates_phase8.geojson",
+      "bytes": 33368,
+      "sha256": "36e1f3357569bc1fbd74cc06f36dd0f9760b42bc668d7d73643fca098baaaeea",
+      "status": "candidate_or_research_only",
+      "warning": "Not an authoritative operational network unless explicitly stated otherwise."
+    }
+  ],
+  "project_data_updates": [
+    {
+      "path": "data/processed/official_operational_updates_2026-12.csv",
+      "status": "official_operational_overlay",
+      "source_checked_through": "2026-12-17",
+      "sha256": "de1e8546b0eaed27eba3978e9d4d8b6cef26f4c7e5af7afddbdeed42b5eb429d"
+    }
+  ]
+}

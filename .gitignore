@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.supabase/
+.DS_Store
+*.log
+
+# Supabase local runtime and generated state
+supabase/.temp/
+supabase/.branches/
+supabase/.runtime/
+supabase.backup-*/
+
+# Local environment and secrets
+.env.local
+.env.*.local
+**/start-secrets/

@@ -1,0 +1,24 @@
+{
+  "trainsets": 98,
+  "carriage_rows": 1008,
+  "cars_by_depot": {
+    "BOO": 252,
+    "DP": 266,
+    "BUD": 268,
+    "MRI": 222
+  },
+  "cars_by_series_prefix": {
+    "205": 413,
+    "204": 367,
+    "225": 72,
+    "226": 24,
+    "125": 132
+  },
+  "distinct_vehicle_technical_codes": 869,
+  "duplicate_vehicle_code_groups": 129,
+  "duplicate_vehicle_code_occurrences_beyond_first": 139,
+  "duplicate_code_caveat": "129 vehicle-code groups occur in more than one trainset composition row (139 repeated occurrences). Preserve each occurrence with its trainset context; do not treat vehicle_technical_code as a globally unique primary key until KAI clarifies whether the overlapping compositions are intentional or source notation.",
+  "distinct_trainsets": 98,
+  "validation": "Each extracted trainset row has SF car labels, vehicle codes, empty weights and position types. Total extracted car rows equals 1,008 ready-use units reported on PDF page 1778.",
+  "caveat": "The source document has a 1,008-unit ready-use roster; this must not be interpreted as all physical cars currently operational or assigned to services."
+}

@@ -1,0 +1,25 @@
+{
+  "audit_date": "2026-12-22",
+  "gtfs_archive_sha256": "cd1a2f75763d807cacc1388fcaa9410c13ea1da3ef6400a63cdd8fe3573f813c",
+  "gtfs_core_corridors_trip_count": 1125,
+  "gtfs_merak_trip_count": 14,
+  "gtfs_all_route_trip_count": 1139,
+  "official_kai_initial_gapeka_weekday_count": 1079,
+  "official_kai_bogor_additional_weekday_trips_from_2026-12-04": 4,
+  "derived_post_adjustment_reference_count": 1083,
+  "difference_gtfs_core_vs_derived_reference": 42,
+  "comparison_status": "UNRESOLVED_MATERIAL_DISCREPANCY",
+  "important_caveat": "GTFS trips are feed records; KAI press-release counts are operational daily services. Definitions and scope may differ. The arithmetic difference is not proof of missing or extra physical train services.",
+  "official_sources": [
+    {
+      "name": "DJKA KP-DJKA 116 Tahun 2026",
+      "url": "https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf",
+      "effective_date": "2026-12-01"
+    },
+    {
+      "name": "KAI press release 3 December 2026",
+      "url": "https://www.kai.id/publikasi/siaran-pers/perbaikan-terus-dilakukan-kai-tambah-perjalanan-commuter-line-dan-percepat-pengadaan-krl-baru",
+      "detail": "1,079 initial weekday journeys; four additional Bogor Line weekday journeys announced from 4 December 2026."
+    }
+  ]
+}

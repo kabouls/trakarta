@@ -1,0 +1,144 @@
+{
+  "base_schedule_summary": {
+    "source": "DJKA KP-DJKA 116 Tahun 2026, Annex IV DAOP 1 extraction",
+    "effective_from": "2026-12-01",
+    "extracted_rows": 1040,
+    "regular_rows": 1016,
+    "facultative_rows": 24,
+    "regular_header_count": 1055,
+    "facultative_header_count": 24,
+    "regular_row_gap": 39,
+    "lines": {
+      "Commuter Line Bogor": {
+        "total_rows": 386,
+        "regular": 373,
+        "facultative": 13,
+        "route_codes": {
+          "BJD-JAKK": 2,
+          "BOO-DP": 16,
+          "BOO-JAKK": 124,
+          "BOO-MRI": 21,
+          "DP-BOO": 13,
+          "DP-JAKK": 12,
+          "DP-MRI": 1,
+          "DP-NMO": 2,
+          "JAKK-BOO": 126,
+          "JAKK-DP": 12,
+          "JAKK-NMO": 16,
+          "MRI-BOO": 23,
+          "NMO-DP": 1,
+          "NMO-JAKK": 17
+        }
+      },
+      "Commuter Line Cikarang": {
+        "total_rows": 299,
+        "regular": 299,
+        "facultative": 0,
+        "route_codes": {
+          "AK-BKS": 37,
+          "AK-CKR": 18,
+          "AK-MRI": 21,
+          "BKS-AK": 41,
+          "BKS-CKR": 1,
+          "BKS-KPB": 8,
+          "BKS-KPB-BKS": 22,
+          "BKS-KPB-CKR": 16,
+          "BKS-KPB-MRI": 7,
+          "BKS-MRI": 3,
+          "CKR-AK": 17,
+          "CKR-JAKK": 3,
+          "CKR-KPB": 5,
+          "CKR-KPB-BKS": 18,
+          "CKR-KPB-CKR": 11,
+          "CKR-KPB-MRI": 3,
+          "CKR-MRI": 3,
+          "JAKK-BKS": 1,
+          "JAKK-CKR": 2,
+          "KPB-BKS": 5,
+          "KPB-CKR": 7,
+          "KPB-MRI": 6,
+          "MRI-AK": 18,
+          "MRI-BKS": 5,
+          "MRI-CKR": 3,
+          "MRI-KPB": 5,
+          "MRI-KPB-BKS": 9,
+          "MRI-KPB-CKR": 2,
+          "MRI-TB": 1,
+          "TB-KPB-BKS": 1
+        }
+      },
+      "Commuter Line Rangkasbitung": {
+        "total_rows": 206,
+        "regular": 195,
+        "facultative": 11,
+        "route_codes": {
+          "MRI-AK": 1,
+          "PRP-RK": 1,
+          "PRP-SRP": 1,
+          "PRP-TGS": 1,
+          "PRP-THB": 26,
+          "RK-PRP": 2,
+          "RK-SRP": 3,
+          "RK-THB": 52,
+          "SRP-RK": 2,
+          "SRP-THB": 5,
+          "TGS-SRP": 1,
+          "TGS-THB": 14,
+          "THB-PRP": 27,
+          "THB-RK": 55,
+          "THB-SRP": 2,
+          "THB-TGS": 13
+        }
+      },
+      "Commuter Line Tangerang": {
+        "total_rows": 124,
+        "regular": 124,
+        "facultative": 0,
+        "route_codes": {
+          "DU-MRI": 1,
+          "DU-TNG": 61,
+          "MRI-DU": 1,
+          "TNG-DU": 61
+        }
+      },
+      "Commuter Line Tanjungpriuk": {
+        "total_rows": 25,
+        "regular": 25,
+        "facultative": 0,
+        "route_codes": {
+          "JAKK-TPK": 25
+        }
+      }
+    }
+  },
+  "overlay_match_audit": [
+    {
+      "train_number": "5758",
+      "line": "Commuter Line Cikarang",
+      "effective_date": "2026-12-07",
+      "change": "Manggarai departure 18:05 extended to Cikarang",
+      "status": "official_operational_overlay",
+      "note": "Train number not present in extracted Annex IV DAOP 1 rows; keep as post-GAPEKA overlay, do not overwrite base row.",
+      "base_gapeka_match": false
+    },
+    {
+      "train_number": "5750",
+      "line": "Commuter Line Cikarang",
+      "effective_date": "2026-12-07",
+      "change": "Manggarai departure 18:23 extended to Cikarang",
+      "status": "official_operational_overlay",
+      "note": "Train number not present in extracted Annex IV DAOP 1 rows; keep as post-GAPEKA overlay, do not overwrite base row.",
+      "base_gapeka_match": false
+    },
+    {
+      "train_number": null,
+      "line": "Commuter Line Bogor",
+      "effective_date": "2026-12-04",
+      "change": "Four additional weekday trips: Bogor–Jakarta Kota 15:46; Jakarta Kota–Bogor 17:28; Manggarai–Bogor 19:10; Bogor–Tebet 20:25",
+      "status": "official_operational_overlay",
+      "note": "KAI announcement does not disclose train numbers or complete intermediate stop times; no identifiers invented.",
+      "base_gapeka_match": null
+    }
+  ],
+  "interpretation": "Annex IV rows provide train number, service identity, route code, departure/arrival endpoints and distance. They do not provide every intermediate stop time in the extracted DAOP 1 table. Do not generate per-station timetable from endpoint records alone."
+}

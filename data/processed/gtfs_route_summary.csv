@@ -1,0 +1,7 @@
+route_id,route_short_name,route_long_name,route_color,trip_count,regular_weekday_trips,special_weekday_trips,unique_stops_used,endpoint_pairs
+BOGOR,B,Commuter Line Bogor,E30A16,372,356,16,27,13
+CIKARANG,C,Commuter Line Cikarang,0084D8,361,361,0,27,24
+MERAK,LM,Commuter Line Merak,16812B,14,14,0,11,2
+RANGKASBITUNG,R,Commuter Line Rangkasbitung,16812B,206,206,0,25,18
+TANGERANG,T,Commuter Line Tangerang,623814,122,122,0,15,4
+TANJUNGPRIUK,TP,Commuter Line Tanjung Priok,DD0067,64,64,0,5,2

@@ -1,0 +1,28 @@
+{
+  "phase": "8",
+  "title": "GAPEKA 2026 corridor-to-OSM graph reconciliation",
+  "source": "DJKA KP-DJKA 116 Tahun 2026, effective 2026-12-01",
+  "corridor_count": 6,
+  "station_occurrences": 113,
+  "station_match_status": {
+    "good_candidate": 43,
+    "review": 37,
+    "no_osm_station_candidate": 30,
+    "outlier": 3
+  },
+  "consecutive_pairs": 107,
+  "pair_status": {
+    "geometry_path_candidate": 60,
+    "missing_station_geometry": 43,
+    "different_graph_components": 2,
+    "station_snap_outlier": 2
+  },
+  "candidate_path_count": 60,
+  "limitations": [
+    "OSM station centroid candidates are incomplete and not official platform coordinates.",
+    "GAPEKA corridor sequence includes infrastructure and shared rail corridors, not necessarily KRL passenger stop patterns.",
+    "Shortest paths are geometric candidates and may select wrong track, branch, yard lead, or grade-separated crossing.",
+    "No train number, timetable, dwell, direction, switch movement or live position is inferred."
+  ],
+  "next_action": "Need full GAPEKA Annex II train-book extraction and operational overlays; reconcile service-specific stops before production route graph."
+}

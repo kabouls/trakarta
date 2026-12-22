@@ -1,0 +1,6 @@
+series,ready_use_trainsets,ready_use_units,maintenance_trainsets,maintenance_units,ready_operation_trainsets,ready_operation_units,formation_trainsets,formation_units,reserve_trainsets,reserve_units
+205JR,79,780,9,84,70,696,69,688,1,8
+125CLI,11,132,1,12,10,120,10,120,0,0
+225CLI,6,72,0,0,6,72,6,72,0,0
+226CLI,2,24,1,12,1,12,1,12,0,0
+TOTAL,98,1008,11,108,87,900,86,892,1,8

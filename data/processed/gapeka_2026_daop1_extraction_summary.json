@@ -1,0 +1,64 @@
+{
+  "source": "DJKA KP-DJKA 116 Tahun 2026, Annex III and Annex IV",
+  "effective_date": "2026-12-01",
+  "annex_iv": {
+    "source_pdf_pages": "1838-1852",
+    "extraction_method": "pdftotext -layout with fixed-width row parsing; page and ordinal retained",
+    "extracted_rows": 1040,
+    "extracted_regular": 1016,
+    "extracted_facultative": 24,
+    "header_declared_regular": 1055,
+    "header_declared_facultative": 24,
+    "header_declared_total": 1079,
+    "row_count_variance_vs_header": -39,
+    "regular_count_variance_vs_header": -39,
+    "route_counts": {
+      "Bogor": 386,
+      "Cikarang": 299,
+      "Rangkasbitung": 206,
+      "Tangerang": 124,
+      "Tanjungpriuk": 25
+    }
+  },
+  "annex_iii": {
+    "source_pdf_pages": "1779-1795",
+    "trainset_rows_extracted": 98,
+    "series_counts": {
+      "205JR": 79,
+      "225CLI": 6,
+      "226CLI": 2,
+      "125CLI": 11
+    },
+    "depot_counts": {
+      "BOO": 28,
+      "DP": 25,
+      "BUD": 26,
+      "MRI": 19
+    },
+    "note": "The 98 extracted trainset records match the 98 ready-use trainsets in the page 1778 summary. This is a support-roster snapshot, not real-time availability or a service-to-train assignment."
+  },
+  "gtfs": {
+    "trip_records": 1139,
+    "route_counts": {
+      "BOGOR": 372,
+      "RANGKASBITUNG": 206,
+      "TANGERANG": 122,
+      "TANJUNGPRIUK": 64,
+      "MERAK": 14,
+      "CIKARANG": 361
+    }
+  },
+  "exact_trip_id_crosswalk": {
+    "status_counts": {
+      "EXACT_ID_AND_ROUTE_MATCH": 297,
+      "NO_EXACT_TRIP_ID_MATCH": 743
+    },
+    "note": "Only exact trip_id matches are counted. This does not establish schedule equivalence; compare route, direction, stop sequence, service calendar and times next."
+  },
+  "limitations": [
+    "Annex IV heading declares 1,055 regular + 24 facultative = 1,079 DAOP 1 services, but the visible DAOP 1 table yields 1,016 regular + 24 facultative = 1,040 numbered rows. The 39-row regular discrepancy is unresolved.",
+    "The 70-service Commuter Line BST section is separately headed and classified as intercity, so it was not silently added to DAOP 1.",
+    "Exact train-number/GTFS trip_id matches are not proof of identical trips or stop sequences.",
+    "No trainset-to-service assignment is inferred."
+  ]
+}

@@ -1,0 +1,161 @@
+{
+  "schema_version": "0.1.0",
+  "dataset_name": "Trakarta KRL route station-sequence baseline",
+  "source_date": "KAI Commuter Combined Report 2024, route map page 70",
+  "status": "reference_baseline_not_current_operational_authority",
+  "routes": [
+    {
+      "id": "tangerang",
+      "name": "Commuter Line Tangerang",
+      "color": "#8B5A2B",
+      "direction_note": "Sequence transcribed from KAI Commuter Combined Report 2024 route map; Tangerang to Duri.",
+      "stations": [
+        "Tangerang",
+        "Tanah Tinggi",
+        "Batu Ceper",
+        "Poris",
+        "Kali Deres",
+        "Rawa Buaya",
+        "Bojong Indah",
+        "Taman Kota",
+        "Pesing",
+        "Grogol",
+        "Duri"
+      ]
+    },
+    {
+      "id": "tanjung_priok",
+      "name": "Commuter Line Tanjung Priok",
+      "color": "#E78BB5",
+      "direction_note": "Sequence transcribed from KAI Commuter Combined Report 2024 route map; Jakarta Kota to Tanjung Priok.",
+      "stations": [
+        "Jakarta Kota",
+        "Kampung Bandan",
+        "Ancol",
+        "JIS",
+        "Tanjung Priok"
+      ]
+    },
+    {
+      "id": "bogor",
+      "name": "Commuter Line Bogor",
+      "color": "#D9343A",
+      "direction_note": "Mainline sequence from KAI Commuter Combined Report 2024 route map; Jakarta Kota to Bogor.",
+      "stations": [
+        "Jakarta Kota",
+        "Jayakarta",
+        "Mangga Besar",
+        "Sawah Besar",
+        "Juanda",
+        "Gondangdia",
+        "Cikini",
+        "Manggarai",
+        "Tebet",
+        "Cawang",
+        "Duren Kalibata",
+        "Pasar Minggu Baru",
+        "Pasar Minggu",
+        "Tanjung Barat",
+        "Lenteng Agung",
+        "Universitas Pancasila",
+        "Universitas Indonesia",
+        "Pondok Cina",
+        "Depok Baru",
+        "Depok",
+        "Citayam",
+        "Bojong Gede",
+        "Cilebut",
+        "Bogor"
+      ]
+    },
+    {
+      "id": "nambo",
+      "name": "Commuter Line Nambo",
+      "color": "#D9343A",
+      "direction_note": "Branch from Citayam as shown on KAI Commuter Combined Report 2024 route map. Shared trunk beyond Citayam is not duplicated here.",
+      "stations": [
+        "Citayam",
+        "Cibinong",
+        "Nambo"
+      ]
+    },
+    {
+      "id": "cikarang_east",
+      "name": "Commuter Line Cikarang — eastern branch",
+      "color": "#28A7D8",
+      "direction_note": "Eastern branch sequence from Jatinegara to Cikarang, based on KAI Commuter Combined Report 2024 route map. Shared central/loop routing is represented separately as unresolved pattern.",
+      "stations": [
+        "Jatinegara",
+        "Klender",
+        "Buaran",
+        "Klender Baru",
+        "Cakung",
+        "Kranji",
+        "Bekasi",
+        "Tambun",
+        "Cibitung",
+        "Metland Telaga Murni",
+        "Cikarang"
+      ]
+    },
+    {
+      "id": "cikarang_loop_west",
+      "name": "Commuter Line Cikarang — western/loop stations",
+      "color": "#28A7D8",
+      "direction_note": "KAI Commuter report lists the loop relation via Manggarai, Kampung Bandan, Pasar Senen and Jatinegara. This is not a single linear sequence: operational direction and service variants require GAPEKA validation.",
+      "stations": [
+        "Jatinegara",
+        "Matraman",
+        "Manggarai",
+        "Karet",
+        "Sudirman",
+        "Setiabudi",
+        "Manggarai",
+        "Duri",
+        "Angke",
+        "Kampung Bandan",
+        "Rajawali",
+        "Kemayoran",
+        "Pasar Senen",
+        "Gang Sentiong",
+        "Kramat",
+        "Pondok Jati",
+        "Jatinegara"
+      ]
+    },
+    {
+      "id": "rangkasbitung",
+      "name": "Commuter Line Rangkasbitung",
+      "color": "#269B62",
+      "direction_note": "Sequence from KAI Commuter Combined Report 2024 route map; Tanah Abang to Rangkasbitung.",
+      "stations": [
+        "Tanah Abang",
+        "Palmerah",
+        "Kebayoran",
+        "Pondok Ranji",
+        "Jurang Mangu",
+        "Sudimara",
+        "Rawa Buntu",
+        "Serpong",
+        "Cisauk",
+        "Cicayur",
+        "Parung Panjang",
+        "Cilejit",
+        "Daru",
+        "Tenjo",
+        "Tigaraksa",
+        "Cikoya",
+        "Maja",
+        "Citeras",
+        "Rangkasbitung"
+      ]
+    }
+  ],
+  "warnings": [
+    "This is a route-map transcription baseline, not a current GAPEKA 2026 stop pattern.",
+    "Do not infer service frequency, train number, direction, timetable, platform, or operational status from this file.",
+    "Cikarang line is a loop/branching service and must not be modeled as one simple bidirectional linear route.",
+    "KAI announced operational adjustments effective 4 December 2026 on Bogor and Cikarang lines; route geometry may remain stable while train patterns and frequencies change.",
+    "JIS and other newer stations / operational changes should be verified against current official material."
+  ]
+}

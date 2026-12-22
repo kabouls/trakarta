@@ -1,0 +1,74 @@
+{
+  "title": "Trakarta Phase 4 - graph QA and station snap review",
+  "source": "Phase 3 endpoint graph + Phase 1 candidate station centroids",
+  "graph": {
+    "edge_count": 1285,
+    "node_count": 666,
+    "component_count": 20,
+    "largest_component_edge_count": 1261,
+    "snap_tolerance_m": 18,
+    "projection": "WGS 84 / UTM zone 48S (EPSG:32748)"
+  },
+  "station_snap_classification": {
+    "near_track_candidate": 73,
+    "review_snap_25_100m": 1,
+    "outlier_over_500m": 2
+  },
+  "corridor_inventory": [
+    {
+      "corridor_candidate": "bogor_shared_or_intercity",
+      "edge_count": 226,
+      "length_km_est": 112.791
+    },
+    {
+      "corridor_candidate": "cikarang_or_shared",
+      "edge_count": 409,
+      "length_km_est": 121.212
+    },
+    {
+      "corridor_candidate": "nambo",
+      "edge_count": 11,
+      "length_km_est": 13.26
+    },
+    {
+      "corridor_candidate": "rangkasbitung",
+      "edge_count": 263,
+      "length_km_est": 147.482
+    },
+    {
+      "corridor_candidate": "tangerang",
+      "edge_count": 94,
+      "length_km_est": 39.623
+    },
+    {
+      "corridor_candidate": "tanjung_priok",
+      "edge_count": 60,
+      "length_km_est": 33.749
+    },
+    {
+      "corridor_candidate": "unclassified",
+      "edge_count": 222,
+      "length_km_est": 41.354
+    }
+  ],
+  "node_review": {
+    "flagged_count": 161,
+    "degree_1_count": 60,
+    "degree_5plus_count": 101
+  },
+  "data_integrity_rules": [
+    "Do not move source station coordinates automatically.",
+    "Do not infer a physical junction from a geometric crossing.",
+    "Do not treat OSM voltage/electrification tags as proof of current passenger service.",
+    "Do not interpret edge count as number of physical tracks or train routes.",
+    "Keep shared alignments as shared graph edges until route-specific evidence exists."
+  ],
+  "blocking_items_for_operational_network": [
+    "Official station/platform coordinates and stop sequence by service.",
+    "Current operational track status, including closed, out-of-service and temporary works.",
+    "Junction connectivity and grade-separation validation.",
+    "Track directionality and permitted movements at switches/crossovers.",
+    "Authoritative timetable and service patterns."
+  ],
+  "current_decision": "Geometric graph is suitable for further QA and prototype map rendering, not for operational routing or live train movement."
+}

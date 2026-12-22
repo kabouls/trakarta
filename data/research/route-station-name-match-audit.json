@@ -1,0 +1,79 @@
+{
+  "total_route_station_occurrences": 90,
+  "exact_matches": 74,
+  "alias_matches": 6,
+  "unmatched_occurrences": 10,
+  "unmatched": [
+    {
+      "route_id": "tanjung_priok",
+      "sequence_index": 4,
+      "route_station_name": "JIS",
+      "matched_osm_station_name": null,
+      "match_status": "unmatched"
+    },
+    {
+      "route_id": "bogor",
+      "sequence_index": 4,
+      "route_station_name": "Sawah Besar",
+      "matched_osm_station_name": null,
+      "match_status": "unmatched"
+    },
+    {
+      "route_id": "bogor",
+      "sequence_index": 12,
+      "route_station_name": "Pasar Minggu Baru",
+      "matched_osm_station_name": null,
+      "match_status": "unmatched"
+    },
+    {
+      "route_id": "cikarang_loop_west",
+      "sequence_index": 2,
+      "route_station_name": "Matraman",
+      "matched_osm_station_name": null,
+      "match_status": "unmatched"
+    },
+    {
+      "route_id": "cikarang_loop_west",
+      "sequence_index": 4,
+      "route_station_name": "Karet",
+      "matched_osm_station_name": null,
+      "match_status": "unmatched"
+    },
+    {
+      "route_id": "cikarang_loop_west",
+      "sequence_index": 6,
+      "route_station_name": "Setiabudi",
+      "matched_osm_station_name": null,
+      "match_status": "unmatched"
+    },
+    {
+      "route_id": "rangkasbitung",
+      "sequence_index": 4,
+      "route_station_name": "Pondok Ranji",
+      "matched_osm_station_name": null,
+      "match_status": "unmatched"
+    },
+    {
+      "route_id": "rangkasbitung",
+      "sequence_index": 7,
+      "route_station_name": "Rawa Buntu",
+      "matched_osm_station_name": null,
+      "match_status": "unmatched"
+    },
+    {
+      "route_id": "rangkasbitung",
+      "sequence_index": 14,
+      "route_station_name": "Tenjo",
+      "matched_osm_station_name": null,
+      "match_status": "unmatched"
+    },
+    {
+      "route_id": "rangkasbitung",
+      "sequence_index": 19,
+      "route_station_name": "Rangkasbitung",
+      "matched_osm_station_name": null,
+      "match_status": "unmatched"
+    }
+  ],
+  "note": "Route map baseline vs OSM-derived station centroids. Not evidence that an unmatched station does not exist."
+}

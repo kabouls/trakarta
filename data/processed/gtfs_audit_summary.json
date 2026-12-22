@@ -1,0 +1,149 @@
+{
+  "feed_archive": "data/raw/krl_gtfs_v1.zip",
+  "sha256": "cd1a2f75763d807cacc1388fcaa9410c13ea1da3ef6400a63cdd8fe3573f813c",
+  "archive_bytes": 123526,
+  "files": {
+    "agency.txt": 1,
+    "stops.txt": 94,
+    "routes.txt": 6,
+    "trips.txt": 1139,
+    "stop_times.txt": 18416,
+    "calendar.txt": 2,
+    "calendar_dates.txt": 1
+  },
+  "agency": {
+    "agency_id": "KCI",
+    "agency_name": "Kereta Commuter Indonesia",
+    "agency_url": "https://commuterline.id",
+    "agency_timezone": "Asia/Jakarta",
+    "agency_lang": "id",
+    "agency_phone": "121"
+  },
+  "routes": [
+    {
+      "route_id": "BOGOR",
+      "route_short_name": "B",
+      "route_long_name": "Commuter Line Bogor",
+      "route_color": "E30A16",
+      "trip_count": 372,
+      "regular_weekday_trips": 356,
+      "special_weekday_trips": 16,
+      "unique_stops_used": 27,
+      "endpoint_pairs": 13
+    },
+    {
+      "route_id": "CIKARANG",
+      "route_short_name": "C",
+      "route_long_name": "Commuter Line Cikarang",
+      "route_color": "0084D8",
+      "trip_count": 361,
+      "regular_weekday_trips": 361,
+      "special_weekday_trips": 0,
+      "unique_stops_used": 27,
+      "endpoint_pairs": 24
+    },
+    {
+      "route_id": "MERAK",
+      "route_short_name": "LM",
+      "route_long_name": "Commuter Line Merak",
+      "route_color": "16812B",
+      "trip_count": 14,
+      "regular_weekday_trips": 14,
+      "special_weekday_trips": 0,
+      "unique_stops_used": 11,
+      "endpoint_pairs": 2
+    },
+    {
+      "route_id": "RANGKASBITUNG",
+      "route_short_name": "R",
+      "route_long_name": "Commuter Line Rangkasbitung",
+      "route_color": "16812B",
+      "trip_count": 206,
+      "regular_weekday_trips": 206,
+      "special_weekday_trips": 0,
+      "unique_stops_used": 25,
+      "endpoint_pairs": 18
+    },
+    {
+      "route_id": "TANGERANG",
+      "route_short_name": "T",
+      "route_long_name": "Commuter Line Tangerang",
+      "route_color": "623814",
+      "trip_count": 122,
+      "regular_weekday_trips": 122,
+      "special_weekday_trips": 0,
+      "unique_stops_used": 15,
+      "endpoint_pairs": 4
+    },
+    {
+      "route_id": "TANJUNGPRIUK",
+      "route_short_name": "TP",
+      "route_long_name": "Commuter Line Tanjung Priok",
+      "route_color": "DD0067",
+      "trip_count": 64,
+      "regular_weekday_trips": 64,
+      "special_weekday_trips": 0,
+      "unique_stops_used": 5,
+      "endpoint_pairs": 2
+    }
+  ],
+  "counts": {
+    "stops": 94,
+    "routes": 6,
+    "trips": 1139,
+    "stop_times": 18416,
+    "services": 2,
+    "calendar_exceptions": 1
+  },
+  "calendar": [
+    {
+      "service_id": "SVC_WD_FAK",
+      "monday": "1",
+      "tuesday": "1",
+      "wednesday": "1",
+      "thursday": "1",
+      "friday": "1",
+      "saturday": "0",
+      "sunday": "0",
+      "start_date": "20260917",
+      "end_date": "20261231"
+    },
+    {
+      "service_id": "SVC_WD_REG",
+      "monday": "1",
+      "tuesday": "1",
+      "wednesday": "1",
+      "thursday": "1",
+      "friday": "1",
+      "saturday": "0",
+      "sunday": "0",
+      "start_date": "20260917",
+      "end_date": "20261231"
+    }
+  ],
+  "calendar_dates": [
+    {
+      "service_id": "SVC_WD_FAK",
+      "date": "20261225",
+      "exception_type": "2"
+    }
+  ],
+  "validation": {
+    "referential_and_sequence_errors": [],
+    "bad_coordinates": [],
+    "trips_with_stop_times": 1139,
+    "trips_without_stop_times": 0,
+    "all_stops_used": true,
+    "times_after_midnight_gt24_count": 368,
+    "shapes_file_present": false,
+    "feed_info_present": false
+  },
+  "limitations": [
+    "No shapes.txt: no route geometry can be drawn from this feed alone.",
+    "No feed_info.txt: publisher feed version and feed timestamp are absent inside the archive.",
+    "Calendar only defines Monday-Friday service; no Saturday/Sunday base service is present.",
+    "Only one calendar exception is present: remove SVC_WD_FAK on 2026-12-25.",
+    "No explicit data license is included in this archive.",
+    "GTFS archive metadata indicates validity 2026-09-17 to 2026-12-31, but the upstream timetable may predate GAPEKA effective 2026-12-01."
+  ]
+}

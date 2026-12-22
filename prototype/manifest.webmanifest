@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Trakarta — Transit Intelligence",
+  "short_name": "Trakarta",
+  "description": "Prototype intelijen perjalanan KRL Jabodetabek.",
+  "lang": "id-ID",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b1018",
+  "theme_color": "#0b1018",
+  "icons": [
+    { "src": "./icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

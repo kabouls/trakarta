@@ -1,0 +1,196 @@
+{
+  "project": "Trakarta",
+  "release": "phase-0.21-project-binding-and-migration-gate",
+  "date": "2026-12-22",
+  "verification": {
+    "node_tests": {
+      "passed": 81,
+      "failed": 0
+    },
+    "geojson_files_checked": 13,
+    "geojson_errors": 0,
+    "phase12_focused_tests": {
+      "passed": 5,
+      "failed": 0
+    },
+    "station_code_tokens": 19,
+    "station_code_gtfs_candidate_matches": 19,
+    "station_code_official_annex_i_crosschecks": 15,
+    "phase13_pwa_tests": {
+      "passed": 4,
+      "failed": 0
+    },
+    "service_worker_syntax": "passed",
+    "prototype_inline_javascript_syntax": "passed",
+    "phase14_carriage_tests": {
+      "passed": 5,
+      "failed": 0
+    },
+    "phase15_report_workflow_tests": {
+      "passed": 5,
+      "failed": 0
+    },
+    "phase18_accessibility_static_audit": "passed",
+    "accessibility_static_controls": 10,
+    "prototype_buttons": 9,
+    "phase19_deployment_readiness_tests": {
+      "passed": 3,
+      "failed": 0
+    },
+    "phase21_project_binding_tests": {
+      "passed": 3,
+      "failed": 0
+    }
+  },
+  "data_coverage": {
+    "gapeka_daop1_visible_rows": 1040,
+    "gapeka_daop1_heading_regular_rows": 1055,
+    "gapeka_daop1_heading_facultative_rows": 24,
+    "unresolved_regular_row_gap": 39,
+    "gtfs_trips": 1139,
+    "gapeka_gtfs_candidate_reconciliations": 1040,
+    "geospatial_layers": 13,
+    "kci_annex_iv_rows": 1040,
+    "kci_regular_rows": 1016,
+    "kci_facultative_rows": 24
+  },
+  "external_blockers": [
+    {
+      "id": "KAI_DAOP1_39_ROWS",
+      "needed": "KAI/KCI/DJKA clarification or corrected machine-readable Annex IV DAOP 1 list explaining 39 regular rows not visible in extracted table."
+    },
+    {
+      "id": "GTFS_REDISTRIBUTION_LICENSE",
+      "needed": "Written license/permission for public redistribution of the supplied GTFS feed and derived schedule data."
+    },
+    {
+      "id": "OSM_ODBL_REVIEW",
+      "needed": "Legal review of ODbL attribution/share-alike implications for public distribution of derived rail database."
+    },
+    {
+      "id": "OFFICIAL_TRACK_OPERATIONS",
+      "needed": "Official switch/track connectivity, platform coordinates, track status and service-specific stop patterns for production routing."
+    },
+    {
+      "id": "ACCESSIBILITY_MANUAL_QA",
+      "needed": "Manual keyboard, screen-reader, contrast, zoom/reflow, and real mobile device testing before public release."
+    },
+    {
+      "id": "LOCAL_SUPABASE_RUNTIME",
+      "needed": "Supabase CLI and Docker-compatible local runtime (or owner-provided local development environment) to replay the reconciled baseline and test RLS before any hosted migration."
+    },
+    {
+      "id": "OWNER_PUBLISHABLE_KEY_LOCAL_SETUP",
+      "needed": "Owner enters the Supabase publishable key into a local ignored environment file only when frontend integration is ready; never send secret keys or database passwords in chat."
+    }
+  ],
+  "safe_current_uses": [
+    "Prototype UI and non-live visual demonstration",
+    "Research QA and geospatial review",
+    "Internal timetable and fleet data analysis with provenance",
+    "Manual journey flow without claiming live train location",
+    "Internal service catalogue exploration with route-code and intermediate-stop limitations displayed",
+    "Installable prototype shell with offline UI fallback after successful online visit; no operational data is available offline.",
+    "Local-session-only community report workflow demonstration; no reports are transmitted or shared.",
+    "Provider-neutral backend schema review and migration planning; migration is not applied to a live database.",
+    "Indonesian/English switching on the primary prototype surfaces; untranslated content may remain in its original language.",
+    "Prototype accessibility guardrails and static audit; no WCAG 2.2 AA conformance claim is made.",
+    "Project-bound Supabase local configuration; hosted database remains untouched."
+  ],
+  "prohibited_current_uses": [
+    "Claiming geometry-derived train positions are live GPS",
+    "Passenger-facing ETA from geometry-only shortest paths",
+    "Publishing a complete timetable while 39 regular rows remain unresolved",
+    "Publicly redistributing third-party GTFS or derived database before rights review",
+    "Claiming endpoint-only Annex IV rows provide validated station-by-station stop times",
+    "Claiming offline cached shell includes current timetable, live train positions, or community reports.",
+    "Claiming prototype-local community reports are shared, moderated, verified, or available to other users.",
+    "Applying historical db/ SQL files or running hosted migrations before canonical schema reconciliation and local RLS tests."
+  ],
+  "phase10_outputs": [
+    "data/processed/gapeka_2026_kci_train_service_inventory.csv",
+    "data/processed/gapeka_2026_kci_route_pattern_inventory.csv",
+    "data/processed/gapeka_2026_kci_operational_overlay_audit.json",
+    "docs/PHASE_0_10_KCI_OPERATIONAL_INVENTORY.md",
+    "tests/phase10-operational-inventory.test.js"
+  ],
+  "phase11_outputs": [
+    "prototype/index.html",
+    "docs/PHASE_0_11_GPS_FREE_ACTIVE_JOURNEY_UI.md",
+    "tests/phase11-journey-ui.test.js"
+  ],
+  "phase12_outputs": [
+    "data/processed/gapeka_2026_kci_service_catalogue.csv",
+    "data/processed/gapeka_2026_kci_service_catalogue_summary.json",
+    "docs/PHASE_0_12_KCI_SERVICE_CATALOGUE.md",
+    "scripts/build_service_catalogue.py",
+    "tests/phase12-service-catalogue.test.js"
+  ],
+  "phase12_1_outputs": [
+    "data/processed/gapeka_2026_station_code_crosswalk.csv",
+    "data/processed/gapeka_2026_station_code_crosswalk_summary.json",
+    "docs/PHASE_0_12_STATION_CODE_CROSSWALK.md",
+    "scripts/build_station_code_crosswalk.py",
+    "tests/phase12-station-code-crosswalk.test.js"
+  ],
+  "phase13_outputs": [
+    "prototype/manifest.webmanifest",
+    "prototype/service-worker.js",
+    "prototype/icons/icon.svg",
+    "docs/PHASE_0_13_PWA_OFFLINE_SHELL.md",
+    "tests/phase13-pwa.test.js"
+  ],
+  "phase14_outputs": [
+    "src/carriage-intelligence.js",
+    "docs/PHASE_0_14_CARRIAGE_INTELLIGENCE.md",
+    "tests/phase14-carriage-intelligence.test.js"
+  ],
+  "phase15_outputs": [
+    "src/report-workflow.js",
+    "tests/phase15-report-workflow.test.js",
+    "docs/PHASE_0_15_COMMUNITY_REPORT_WORKFLOW.md"
+  ],
+  "phase16_outputs": [
+    "db/migrations/0016_journey_and_report_integrity.sql",
+    "tests/phase16-schema-integrity.test.js",
+    "docs/PHASE_0_16_BACKEND_SCHEMA_INTEGRITY.md"
+  ],
+  "phase17_outputs": [
+    "src/i18n.js",
+    "tests/phase17-i18n.test.js",
+    "docs/PHASE_0_17_BILINGUAL_FOUNDATION.md"
+  ],
+  "phase18_outputs": [
+    "scripts/audit_accessibility.py",
+    "tests/phase18-accessibility.test.js"
+  ],
+  "phase19_outputs": [
+    "docs/PHASE_0_19_DEPLOYMENT_PROVIDER_EVALUATION.md",
+    "docs/PHASE_0_19_DEPLOYMENT_READINESS_CHECKLIST.md"
+  ],
+  "recommended_backend": "Supabase Free for private alpha; PostgreSQL/PostGIS preserves current schema",
+  "deployment_status": "NOT_PROVISIONED_OWNER_APPROVAL_REQUIRED",
+  "latest_phase": "0.21",
+  "latest_phase_name": "Supabase project binding and migration gate",
+  "status": "PRIVATE_ALPHA_PROJECT_BOUND_MIGRATION_GATE_CLOSED",
+  "phase_0_20": {
+    "status": "COMPLETED_LOCAL_SCAFFOLD",
+    "provider": "Supabase Free",
+    "hosting": "Cloudflare Pages proposed",
+    "remote_project_created": false,
+    "remote_database_modified": false,
+    "migration_chain_ready": false,
+    "notes": "Provider selection recorded. Historical SQL lineage and RLS design must be reconciled before any hosted migration."
+  },
+  "phase_0_21": {
+    "status": "COMPLETED_LOCAL_PROJECT_BINDING",
+    "provider": "Supabase Free",
+    "project_ref": "cudczqsjgxtsoyuxapni",
+    "project_url": "https://cudczqsjgxtsoyuxapni.supabase.co",
+    "dashboard_status_reported_by_owner": "Healthy",
+    "remote_migrations_reported_by_owner": 0,
+    "remote_database_modified": false,
+    "migration_gate": "CLOSED",
+    "notes": "Local CLI and environment templates are bound to the owner-provided project. Historical schema conflicts remain unresolved. Supabase CLI, Docker/Podman, and psql are unavailable in this environment, so clean local database replay and live auth/RLS tests cannot yet be performed."
+  }
+}

@@ -1,0 +1,7 @@
+route_id,route_name,gtfs_trip_count,regular_weekday_trips,special_weekday_trips,scope
+BOGOR,Commuter Line Bogor,372,356,16,JABODETABEK_CORE
+CIKARANG,Commuter Line Cikarang,361,361,0,JABODETABEK_CORE
+RANGKASBITUNG,Commuter Line Rangkasbitung,206,206,0,JABODETABEK_CORE
+TANGERANG,Commuter Line Tangerang,122,122,0,JABODETABEK_CORE
+TANJUNGPRIUK,Commuter Line Tanjung Priok,64,64,0,JABODETABEK_CORE
+MERAK,Commuter Line Merak,14,14,0,OUTSIDE_JABODETABEK_CORE

@@ -1,0 +1,13 @@
+{
+  "name": "trakarta-core",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "validate:geo": "python3 scripts/validate_geospatial.py",
+    "build:catalogue": "python3 scripts/build_service_catalogue.py",
+    "build:station-crosswalk": "python3 scripts/build_station_code_crosswalk.py",
+    "audit:a11y": "python3 scripts/audit_accessibility.py",
+    "check:supabase-scaffold": "node --test tests/phase20-supabase-scaffold.test.js"
+  }
+}

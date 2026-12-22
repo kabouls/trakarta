@@ -1,0 +1,54 @@
+{
+  "source_gapeka_rows": 1040,
+  "gtfs_trips": 1139,
+  "gtfs_stop_time_rows": 18416,
+  "effective_date": "2026-12-01",
+  "matching_method": "ordered GAPEKA route_code segment within GTFS trip stop_times; ranked by absolute departure+arrival minute difference",
+  "status_counts": {
+    "TIME_MATCH_WITHIN_2_MIN": 349,
+    "TIME_CLOSE_WITHIN_5_MIN": 282,
+    "TIME_CANDIDATE_WITHIN_15_MIN": 227,
+    "AMBIGUOUS_TOP_CANDIDATES": 44,
+    "SEGMENT_FOUND_TIME_MISMATCH": 49,
+    "MULTI_SEGMENT_ROUTE_REQUIRES_COMPOSITE_MATCH": 89
+  },
+  "candidate_rows_with_GTFS_service_active_on_effective_date": 951,
+  "route_status_counts": {
+    "Bogor": {
+      "TIME_MATCH_WITHIN_2_MIN": 120,
+      "TIME_CLOSE_WITHIN_5_MIN": 135,
+      "TIME_CANDIDATE_WITHIN_15_MIN": 80,
+      "AMBIGUOUS_TOP_CANDIDATES": 27,
+      "SEGMENT_FOUND_TIME_MISMATCH": 24
+    },
+    "Cikarang": {
+      "TIME_CANDIDATE_WITHIN_15_MIN": 65,
+      "TIME_CLOSE_WITHIN_5_MIN": 80,
+      "TIME_MATCH_WITHIN_2_MIN": 35,
+      "AMBIGUOUS_TOP_CANDIDATES": 5,
+      "SEGMENT_FOUND_TIME_MISMATCH": 25,
+      "MULTI_SEGMENT_ROUTE_REQUIRES_COMPOSITE_MATCH": 89
+    },
+    "Rangkasbitung": {
+      "TIME_MATCH_WITHIN_2_MIN": 51,
+      "TIME_CLOSE_WITHIN_5_MIN": 66,
+      "AMBIGUOUS_TOP_CANDIDATES": 11,
+      "TIME_CANDIDATE_WITHIN_15_MIN": 78
+    },
+    "Tangerang": {
+      "TIME_CLOSE_WITHIN_5_MIN": 1,
+      "TIME_MATCH_WITHIN_2_MIN": 118,
+      "TIME_CANDIDATE_WITHIN_15_MIN": 4,
+      "AMBIGUOUS_TOP_CANDIDATES": 1
+    },
+    "Tanjungpriuk": {
+      "TIME_MATCH_WITHIN_2_MIN": 25
+    }
+  },
+  "important_limitations": [
+    "A segment/time candidate is not proof of identical train identity or official schedule equivalence.",
+    "GTFS weekday calendar and date exceptions are evaluated for the requested effective date.",
+    "Only the ordered endpoint segment and its endpoint times are compared; full route/stop-sequence validation remains a separate check.",
+    "GTFS redistribution rights and feed freshness remain unverified."
+  ]
+}

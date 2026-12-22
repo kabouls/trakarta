@@ -1,0 +1,201 @@
+{
+  "title": "Trakarta Phase 3 - endpoint topology audit",
+  "source": "phase2/running-track-candidates.geojson",
+  "source_feature_count": 1285,
+  "line_parts_analyzed": 1285,
+  "snap_tolerance_m": 18,
+  "projection": "WGS 84 / UTM zone 48S (EPSG:32748)",
+  "endpoint_node_count": 666,
+  "connected_component_count": 20,
+  "largest_component_edge_count": 1261,
+  "largest_component_node_count": 626,
+  "degree_histogram": {
+    "1": 60,
+    "2": 126,
+    "3": 67,
+    "4": 312,
+    "5": 14,
+    "6": 23,
+    "7": 2,
+    "8": 42,
+    "9": 3,
+    "10": 4,
+    "11": 4,
+    "12": 4,
+    "13": 1,
+    "14": 1,
+    "19": 1,
+    "20": 1,
+    "26": 1
+  },
+  "component_summary": [
+    {
+      "component_id": 1,
+      "edge_count": 1261,
+      "node_count": 626,
+      "total_length_km": 507.737,
+      "endpoint_degree_1_count": 27,
+      "degree_3plus_count": 479
+    },
+    {
+      "component_id": 2,
+      "edge_count": 3,
+      "node_count": 3,
+      "total_length_km": 0.16,
+      "endpoint_degree_1_count": 1,
+      "degree_3plus_count": 1
+    },
+    {
+      "component_id": 3,
+      "edge_count": 2,
+      "node_count": 3,
+      "total_length_km": 0.151,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 4,
+      "edge_count": 2,
+      "node_count": 2,
+      "total_length_km": 0.087,
+      "endpoint_degree_1_count": 0,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 5,
+      "edge_count": 2,
+      "node_count": 2,
+      "total_length_km": 0.072,
+      "endpoint_degree_1_count": 0,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 6,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.074,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 7,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.053,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 8,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.278,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 9,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.067,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 10,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.056,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 11,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.057,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 12,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.103,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 13,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.057,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 14,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.064,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 15,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.058,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 16,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.079,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 17,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.078,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 18,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.078,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 19,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.083,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    },
+    {
+      "component_id": 20,
+      "edge_count": 1,
+      "node_count": 2,
+      "total_length_km": 0.08,
+      "endpoint_degree_1_count": 2,
+      "degree_3plus_count": 0
+    }
+  ],
+  "limitations": [
+    "Graph connects line-part endpoints within 18 metres only.",
+    "Interior line crossings are not split or connected; grade-separated crossings are not distinguished.",
+    "High node degrees can be caused by parallel track geometry, duplicated OSM segments, yards, or genuine junctions.",
+    "A connected component is a geometric candidate, not proof of operational continuity.",
+    "No station-to-track snapping or route sequence validation has been performed.",
+    "No live train position or official operational status is represented."
+  ]
+}

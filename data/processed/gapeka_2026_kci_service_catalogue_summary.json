@@ -1,0 +1,25 @@
+{
+  "source": "data/processed/gapeka_2026_kci_train_service_inventory.csv",
+  "output": "data/processed/gapeka_2026_kci_service_catalogue.csv",
+  "records": 1040,
+  "by_line": {
+    "Bogor": 386,
+    "Cikarang": 299,
+    "Rangkasbitung": 206,
+    "Tangerang": 124,
+    "Tanjungpriuk": 25
+  },
+  "by_service_type": {
+    "REGULER": 1016,
+    "FAKULTATIF": 24
+  },
+  "effective_date": "2026-12-01",
+  "timezone": "Asia/Jakarta (WIB)",
+  "limitations": [
+    "Extracted 1,040 rows only; source heading declares 1,055 regular + 24 facultative (39 regular-row gap unresolved).",
+    "Route-code endpoints are preserved as codes; they are not expanded into station names without an authoritative code map.",
+    "No intermediate station stop times are generated.",
+    "Dated operational adjustments remain separate overlays.",
+    "Not a live timetable or live train-location feed."
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "route_code_tokens": 19,
+  "gtfs_id_matches": 19,
+  "official_annex_i_code_name_crosschecks": 15,
+  "gtfs_only_candidates": 4,
+  "unmatched": 0,
+  "important_limit": "GTFS stop-name/coordinate matches are third-party feed candidates; archive contains no explicit redistribution license. Coordinates and names are not promoted to authoritative production station data.",
+  "source": "Annex IV route-code tokens; DJKA GAPEKA 2026 Annex I textual diagram labels for the codes explicitly listed; local third-party GTFS stops for candidate cross-check."
+}
