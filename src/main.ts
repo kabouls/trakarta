@@ -263,7 +263,55 @@ async function bootstrap(): Promise<void> {
     );
     shell.showLaneCallout(board, lane, active, rail, laneDeps);
     if (fly) {
-      mapHandle.flyToStation(board.lon, board.lat, Math.max(mapHandle.map.getZoom(), 17.2), true);
+      let minLon = Infinity;
+      let maxLon = -Infinity;
+      let minLat = Infinity;
+      let maxLat = -Infinity;
+      for (const seg of lane.segments) {
+        const m = seg.merc;
+        for (let i = 0; i < m.length; i += 2) {
+          const lon = mercToLon(m[i]);
+          const lat = mercToLat(m[i + 1]);
+          if (lon < minLon) minLon = lon;
+          if (lon > maxLon) maxLon = lon;
+          if (lat < minLat) minLat = lat;
+          if (lat > maxLat) maxLat = lat;
+        }
+      }
+      const hasBounds = Number.isFinite(minLon) && Number.isFinite(maxLon);
+      const midLon = hasBounds ? (minLon + maxLon) * 0.5 : board.lon;
+      const midLat = hasBounds ? (minLat + maxLat) * 0.5 : board.lat;
+      const isMobile = window.innerWidth <= 768;
+
+      if (isMobile && hasBounds) {
+        // Fit the entire selectable track length cleanly inside the available mobile viewport
+        // (slightly zoomed out so both ends of the track are visible, staying in deep zoom).
+        const padLon = Math.max(0.00045, (maxLon - minLon) * 0.18);
+        const padLat = Math.max(0.00045, (maxLat - minLat) * 0.18);
+        mapHandle.map.fitBounds(
+          [
+            [minLon - padLon, minLat - padLat],
+            [maxLon + padLon, maxLat + padLat],
+          ],
+          {
+            padding: {
+              top: 112,
+              bottom: Math.min(Math.round(window.innerHeight * 0.48), 360) + 28,
+              left: 28,
+              right: 28,
+            },
+            maxZoom: 16.35,
+            duration: reducedMotion ? 0 : 550,
+            essential: true,
+          },
+        );
+      } else {
+        // Desktop: preserve current zoom if already in deep zoom (just center on the track);
+        // if opened from zoomed-out view, bring gently into deep zoom (16.3) without over-zooming.
+        const curZoom = mapHandle.map.getZoom();
+        const targetZoom = curZoom >= 15.8 ? curZoom : 16.3;
+        mapHandle.flyToStation(midLon, midLat, targetZoom, true);
+      }
     }
   };
 

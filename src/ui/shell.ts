@@ -111,6 +111,8 @@ export class TrakartaShell {
   private stationOpenCounts = new Map<string, number>();
   private recentHistory: RecentHistoryItem[] = [];
   private sheetDragCleanup: (() => void) | null = null;
+  private calloutExpanded = false;
+  private calloutDragCleanup: (() => void) | null = null;
   private alerts: ServiceAlert[] = [];
   private crowdSnapshot: CrowdSnapshot = loadCachedCrowd();
   private notifCenter: NotificationCenter;
@@ -376,6 +378,7 @@ export class TrakartaShell {
         : `${str.movingTo} ${train.toStationName} (${formatClock(train.nextArrivalSec).slice(0, 5)})`;
 
     this.calloutEl.innerHTML = '';
+    this.calloutEl.append(this.makeCalloutDragHandle());
     const headerRow = document.createElement('div');
     headerRow.className = 'callout-header';
 
@@ -612,6 +615,7 @@ export class TrakartaShell {
     }
 
     this.calloutEl.innerHTML = '';
+    this.calloutEl.append(this.makeCalloutDragHandle());
     const headerRow = document.createElement('div');
     headerRow.className = 'callout-header';
 
@@ -979,6 +983,7 @@ export class TrakartaShell {
         : str.stripedFallback;
 
     this.calloutEl.innerHTML = '';
+    this.calloutEl.append(this.makeCalloutDragHandle());
     const top = document.createElement('div');
     top.className = 'callout-top';
 
@@ -1095,6 +1100,7 @@ export class TrakartaShell {
     document.body.classList.add('has-selection');
 
     this.calloutEl.innerHTML = '';
+    this.calloutEl.append(this.makeCalloutDragHandle());
 
     // Same Style 2 detail callout header as station & train details
     const headerRow = document.createElement('div');
@@ -1254,10 +1260,113 @@ export class TrakartaShell {
     return wrap;
   }
 
+  private setCalloutExpanded(expanded: boolean): void {
+    this.calloutExpanded = expanded;
+    this.calloutEl.classList.toggle('is-expanded', expanded);
+    document.body.classList.toggle('callout-expanded', expanded);
+  }
+
+  private makeCalloutDragHandle(): HTMLButtonElement {
+    if (this.calloutDragCleanup) {
+      this.calloutDragCleanup();
+      this.calloutDragCleanup = null;
+    }
+
+    const handle = document.createElement('button');
+    handle.type = 'button';
+    handle.className = 'callout-drag-handle';
+    handle.setAttribute(
+      'aria-label',
+      this.locale === 'id' ? 'Geser untuk perbesar atau tutup panel detail' : 'Drag to expand or dismiss detail panel'
+    );
+    const bar = document.createElement('span');
+    bar.className = 'callout-drag-bar';
+    handle.append(bar);
+
+    let dragging = false;
+    let startY = 0;
+    let startH = 0;
+    let moved = false;
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragging) return;
+      const dy = e.clientY - startY;
+      if (Math.abs(dy) > 4) moved = true;
+      const vh = window.innerHeight || 800;
+      const maxExpandedH = Math.round(vh * 0.74);
+      const minDefaultH = Math.round(vh * 0.48);
+
+      if (!this.calloutExpanded && dy > 0) {
+        // Dragging down from default state -> visual slide-down preview toward deselect
+        this.calloutEl.style.maxHeight = '';
+        this.calloutEl.style.transform = `translate3d(0, ${Math.min(140, dy)}px, 0)`;
+      } else {
+        this.calloutEl.style.transform = '';
+        const targetH = Math.max(Math.round(vh * 0.34), Math.min(maxExpandedH, startH - dy));
+        this.calloutEl.style.maxHeight = `${Math.max(minDefaultH * 0.72, targetH)}px`;
+      }
+    };
+
+    const onPointerEnd = (e: PointerEvent) => {
+      if (!dragging) return;
+      dragging = false;
+      this.calloutEl.classList.remove('is-dragging');
+      this.calloutEl.style.maxHeight = '';
+      this.calloutEl.style.transform = '';
+
+      const dy = e.clientY - startY;
+      if (dy < -30) {
+        // Swipe up -> expand panel (still leaving map visible at top)
+        this.setCalloutExpanded(true);
+      } else if (dy > 34) {
+        // Swipe down -> if expanded, collapse to default; if already default, deselect!
+        if (this.calloutExpanded) {
+          this.setCalloutExpanded(false);
+        } else {
+          this.callbacks.onClearSelection();
+        }
+      } else if (!moved) {
+        // Simple tap toggles default <-> expanded
+        this.setCalloutExpanded(!this.calloutExpanded);
+      }
+    };
+
+    handle.addEventListener('pointerdown', (e) => {
+      if (window.innerWidth > 768) return;
+      dragging = true;
+      moved = false;
+      startY = e.clientY;
+      startH = this.calloutEl.getBoundingClientRect().height;
+      this.calloutEl.classList.add('is-dragging');
+    });
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerEnd);
+    window.addEventListener('pointercancel', onPointerEnd);
+
+    this.calloutDragCleanup = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerEnd);
+      window.removeEventListener('pointercancel', onPointerEnd);
+    };
+
+    return handle;
+  }
+
   public hideCallout(): void {
+    if (this.calloutDragCleanup) {
+      this.calloutDragCleanup();
+      this.calloutDragCleanup = null;
+    }
+    this.setCalloutExpanded(false);
+    this.calloutEl.classList.remove('is-dragging');
+    this.calloutEl.style.maxHeight = '';
+    this.calloutEl.style.transform = '';
     this.calloutEl.classList.add('hidden');
     delete this.calloutEl.dataset.stationId;
     delete this.calloutEl.dataset.routeId;
+    delete this.calloutEl.dataset.trainId;
+    delete this.calloutEl.dataset.laneKey;
     document.body.classList.remove('has-selection');
   }
 
