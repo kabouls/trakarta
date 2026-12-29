@@ -38,6 +38,14 @@ const PUBLIC_SOURCES = [
     host: 'commuterline.id',
   },
   {
+    nameId: 'PT MRT Jakarta (Referensi Headway Lin Utara–Selatan)',
+    nameEn: 'PT MRT Jakarta (North–South Line Headway Reference)',
+    descId: 'Estimasi jadwal berbasis headway resmi (5 mnt sibuk / 10 mnt reguler · 13 stasiun).',
+    descEn: 'Schedule estimate from published headways (5 min peak / 10 min off-peak · 13 stations).',
+    url: 'https://jakartamrt.co.id/id/peta-jalur-dan-jadwal',
+    host: 'jakartamrt.co.id',
+  },
+  {
     nameId: 'OpenStreetMap (Geometri Rel & Stasiun)',
     nameEn: 'OpenStreetMap (Track & Station Geometry)',
     descId: 'Data peta terbuka untuk jalur kandidat & lokasi stasiun.',

@@ -222,7 +222,8 @@ function matchDeparturePlatform(
 function formatStationTitle(raw: string): string {
   return raw
     .toLowerCase()
-    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    .replace(/\b(Hi|Bni|Asean|Mrt)\b/g, (m) => m.toUpperCase());
 }
 
 function computeTrainStatusAtStation(

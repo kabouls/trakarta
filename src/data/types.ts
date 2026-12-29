@@ -1,6 +1,6 @@
 export type Locale = 'id' | 'en';
 
-export type RouteId = 'BOGOR' | 'CIKARANG' | 'RANGKASBITUNG' | 'TANGERANG' | 'TANJUNGPRIUK';
+export type RouteId = 'BOGOR' | 'CIKARANG' | 'RANGKASBITUNG' | 'TANGERANG' | 'TANJUNGPRIUK' | 'MRT_NS';
 
 export const ROUTE_ORDER: readonly RouteId[] = [
   'BOGOR',
@@ -8,6 +8,7 @@ export const ROUTE_ORDER: readonly RouteId[] = [
   'RANGKASBITUNG',
   'TANGERANG',
   'TANJUNGPRIUK',
+  'MRT_NS',
 ] as const;
 
 export const ROUTE_COLORS: Record<RouteId, string> = {
@@ -16,6 +17,7 @@ export const ROUTE_COLORS: Record<RouteId, string> = {
   RANGKASBITUNG: '#178A4B',
   TANGERANG: '#A85A00',
   TANJUNGPRIUK: '#B02E86',
+  MRT_NS: '#18181B',
 };
 
 export const ROUTE_RGB: Record<RouteId, [number, number, number]> = {
@@ -24,6 +26,7 @@ export const ROUTE_RGB: Record<RouteId, [number, number, number]> = {
   RANGKASBITUNG: [0x17 / 255, 0x8a / 255, 0x4b / 255],
   TANGERANG: [0xa8 / 255, 0x5a / 255, 0x00 / 255],
   TANJUNGPRIUK: [0xb0 / 255, 0x2e / 255, 0x86 / 255],
+  MRT_NS: [0x18 / 255, 0x18 / 255, 0x1b / 255],
 };
 
 export interface AssetMeta {
@@ -201,6 +204,10 @@ export interface ActiveTrainMeta {
   progress: number;
   mx: number;
   my: number;
+  /** True while this trainset is dwelling at its terminus between an incoming trip and this outbound departure */
+  isTurnaroundDwell?: boolean;
+  /** Incoming tripId that just turned around into this outbound trip (enables seamless selection/follow handoff) */
+  previousTripId?: string;
 }
 
 export interface SimulationFrame {

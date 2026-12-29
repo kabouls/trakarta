@@ -119,7 +119,8 @@ export function extractSourcedPlatformInfo(
 function shortName(name: string): string {
   const titled = name
     .toLowerCase()
-    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    .replace(/\b(Hi|Bni|Asean|Mrt)\b/g, (m) => m.toUpperCase());
   return titled.length > 13 ? `${titled.slice(0, 12)}…` : titled;
 }
 
@@ -565,7 +566,10 @@ export function buildStationLaneRails(
       const rail = buildRailFromCandidates(schedule, stations, station.id, dirCandidates, routeId);
       const headsign = dirCandidates[0]?.headsign || '';
       const shortHs = headsign
-        ? headsign.toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase())
+        ? headsign
+            .toLowerCase()
+            .replace(/\b\w/g, (ch) => ch.toUpperCase())
+            .replace(/\b(Hi|Bni|Asean|Mrt)\b/g, (m) => m.toUpperCase())
         : `Arah ${laneNum}`;
 
       result.push({
@@ -627,7 +631,8 @@ export interface RouteVerticalModel {
 function titleCaseStation(raw: string): string {
   return raw
     .toLowerCase()
-    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    .replace(/\b(Hi|Bni|Asean|Mrt)\b/g, (m) => m.toUpperCase());
 }
 
 /**

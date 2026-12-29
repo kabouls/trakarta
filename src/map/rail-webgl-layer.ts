@@ -86,6 +86,21 @@ void main() {
   //   3 = green dashed selected-trip candidate trail (#0C7A64)
   //   4 = 28px/s directional blue selection stripe (reverse, 16px blue / 12px gap)
   //   5 = deep-zoom railway sleepers / crossties + crisp white rail halo (Google Maps style)
+  //   6 = subtle underground tunnel track (soft translucent core + delicate dashed tunnel walls)
+  if (v_style > 5.5) {
+    float absSide = abs(v_side);
+    // Translucent inner tunnel rail + crisp dashed outer tunnel bore walls
+    float p = mod(v_distPx, 12.0);
+    float wallDash = (1.0 - smoothstep(0.0, 0.7, p) * (1.0 - smoothstep(5.5, 6.2, p)));
+    float isWall = smoothstep(0.58, 0.76, absSide);
+    float innerAlpha = 0.50;
+    float wallAlpha = 0.90 * (1.0 - wallDash);
+    float a = mix(innerAlpha, wallAlpha, isWall) * edgeAlpha;
+    if (a < 0.02) discard;
+    vec3 col = mix(v_color * 0.82, v_color * 0.56, isWall);
+    gl_FragColor = vec4(col, u_opacity * a);
+    return;
+  }
   if (v_style > 4.5) {
     float absSide = abs(v_side);
     // Inner white rail casing halo (within 74% of expanded sleeper width)
@@ -190,25 +205,39 @@ void main() {
   float halfWid = v_params.y;
   float phasePx = v_params.z;
   float rawMode = v_params.w;
-  float isSelected = step(50.0, rawMode);
-  float mode = rawMode - isSelected * 100.0;
+  float isMrt = step(150.0, rawMode);
+  float remMode = rawMode - isMrt * 200.0;
+  float isSelected = step(50.0, remMode);
+  float mode = remMode - isSelected * 100.0;
   // Unified focus style: selected train stays 100% full color; everything else recedes to 38% opacity
   float focusAlpha = (u_hasFocus > 0.5 && isSelected < 0.5) ? 0.38 : 1.0;
 
   float d;
   float outlineW;
   float chevX;
+  float noseMask = 0.0;
 
   if (mode < 0.5) {
     // Smoothly morphed overview circular dot (when 1:1 physical length <= 2 * halfWid)
     d = length(v_uv) - halfWid;
-    outlineW = 1.7;
+    outlineW = isMrt > 0.5 ? 2.0 : 1.7;
     chevX = v_uv.x;
   } else if (mode < 1.5) {
-    // Non-deep zoom: 1:1 physical-length singular smooth curved capsule (morphs seamlessly into circle!)
+    // Non-deep zoom: 1:1 physical-length singular smooth curved capsule
     float halfL = max(halfWid, totalLen * 0.5);
     float localX = v_uv.x - totalLen * 0.5;
-    d = sdRoundedBox(vec2(localX, v_uv.y), vec2(halfL, halfWid), halfWid);
+    if (isMrt > 0.5) {
+      // Aerodynamic tapered bullet-nose profile for MRT (not flat nose!)
+      float noseLen = min(totalLen * 0.24, halfWid * 2.5);
+      float distFromTip = min(v_uv.x, totalLen - v_uv.x);
+      float tNose = clamp(distFromTip / max(1.0, noseLen), 0.0, 1.0);
+      float effHalfW = halfWid * (0.28 + 0.72 * sqrt(tNose));
+      float tipR = max(1.1, effHalfW * 0.65);
+      d = sdRoundedBox(vec2(localX, v_uv.y), vec2(halfL, effHalfW), tipR);
+      noseMask = (1.0 - smoothstep(0.18, 0.78, tNose)) * step(totalLen * 0.5, v_uv.x);
+    } else {
+      d = sdRoundedBox(vec2(localX, v_uv.y), vec2(halfL, halfWid), halfWid);
+    }
     outlineW = clamp(halfWid * 0.24, 1.2, 1.65);
     chevX = v_uv.x;
   } else {
@@ -220,8 +249,21 @@ void main() {
     float idx = clamp(floor(v_uv.x / pitch), 0.0, nCars - 1.0);
     float carCenter = idx * pitch + carLen * 0.5;
     float localX = v_uv.x - carCenter;
-    float radius = min(halfWid * 0.42, carLen * 0.28);
-    d = sdRoundedBox(vec2(localX, v_uv.y), vec2(carLen * 0.5, halfWid), radius);
+    if (isMrt > 0.5) {
+      // Aerodynamic tapered nose on head (idx == nCars - 1) and tail (idx == 0) MRT cars
+      float isHead = step(nCars - 1.5, idx);
+      float isTail = step(idx, 0.5);
+      float outerCoord = isHead > 0.5 ? (carLen * 0.5 - localX) : (isTail > 0.5 ? (carLen * 0.5 + localX) : carLen);
+      float noseLen = min(carLen * 0.42, halfWid * 2.4);
+      float tNose = clamp(outerCoord / max(1.0, noseLen), 0.0, 1.0);
+      float effHalfW = (isHead + isTail) > 0.5 ? halfWid * (0.30 + 0.70 * sqrt(tNose)) : halfWid;
+      float radius = min(effHalfW * 0.46, carLen * 0.28);
+      d = sdRoundedBox(vec2(localX, v_uv.y), vec2(carLen * 0.5, effHalfW), radius);
+      noseMask = isHead * (1.0 - smoothstep(0.15, 0.72, tNose));
+    } else {
+      float radius = min(halfWid * 0.42, carLen * 0.28);
+      d = sdRoundedBox(vec2(localX, v_uv.y), vec2(carLen * 0.5, halfWid), radius);
+    }
     outlineW = clamp(halfWid * 0.22, 1.15, 1.55);
     chevX = v_uv.x;
   }
@@ -230,7 +272,8 @@ void main() {
   if (isSelected > 0.5 && d > 0.0 && d < 3.8) {
     float pulse = u_reducedMotion > 0.5 ? 0.75 : (0.45 + 0.55 * (0.5 + 0.5 * sin(u_timeSec * 4.4)));
     float glow = (1.0 - smoothstep(0.0, 3.8, d)) * 0.65 * pulse;
-    gl_FragColor = vec4(v_color, glow);
+    vec3 glowCol = isMrt > 0.5 ? vec3(0.58, 0.64, 0.72) : v_color;
+    gl_FragColor = vec4(glowCol, glow);
     return;
   }
 
@@ -239,7 +282,42 @@ void main() {
   float edgeAlpha = clamp(0.75 - d, 0.0, 1.0) * focusAlpha;
 
   vec3 col = v_color;
-  if (d > -outlineW) {
+  if (isMrt > 0.5) {
+    // Black + brushed metallic silver Ratangga styling
+    vec3 obsidian = vec3(0.08, 0.09, 0.11);
+    vec3 steelMid = vec3(0.46, 0.50, 0.56);
+    vec3 silverBright = vec3(0.84, 0.87, 0.92);
+    vec3 silverRim = vec3(0.88, 0.91, 0.95);
+    if (d > -outlineW) {
+      float rimT = clamp((d + outlineW) / 0.9, 0.0, 1.0);
+      col = mix(steelMid, silverRim, rimT);
+    } else if (mode < 0.5) {
+      // Overview dot: obsidian core with brushed silver specular gleam
+      float rNorm = clamp(length(v_uv) / max(1.0, halfWid), 0.0, 1.0);
+      float sheen = exp(-pow((rNorm - 0.18) * 3.0, 2.0));
+      col = mix(obsidian, silverBright, sheen * 0.42);
+    } else {
+      // Curved brushed-metallic silver roof ridge + dark obsidian side skirts + cockpit visor
+      float latNorm = clamp(abs(v_uv.y) / max(1.0, halfWid), 0.0, 1.0);
+      float roofSheen = exp(-pow(latNorm * 1.95, 2.0));
+      float sidePinStripe = exp(-pow((latNorm - 0.68) * 9.0, 2.0));
+      col = mix(obsidian, steelMid, roofSheen * 0.68);
+      col = mix(col, silverBright, pow(roofSheen, 2.6) * 0.55 + sidePinStripe * 0.32);
+      // Dark tinted aerodynamic cockpit windshield at the tapered front nose
+      col = mix(col, vec3(0.04, 0.05, 0.07), noseMask * 0.72);
+      // Crisp scrolling silver directional chevrons
+      float bodyW = max(3.5, halfWid * 2.0);
+      float spacing = bodyW * 0.7241;
+      float arm = bodyW * 0.52;
+      float strokeHalf = max(0.55, bodyW * 0.24) * 0.5;
+      float shiftedX = chevX - phasePx;
+      float cellX = mod(shiftedX + spacing * 0.5, spacing) - spacing * 0.5;
+      float chevronDist = abs(cellX + abs(v_uv.y) * 0.75);
+      float insideArm = step(abs(v_uv.y), arm * 0.85);
+      float chevMask = (1.0 - smoothstep(strokeHalf - 0.5, strokeHalf + 0.6, chevronDist)) * insideArm * (1.0 - noseMask);
+      col = mix(col, vec3(0.95, 0.97, 1.0), chevMask * 0.34);
+    }
+  } else if (d > -outlineW) {
     float rimT = clamp((d + outlineW) / 0.9, 0.0, 1.0);
     col = mix(col, vec3(1.0), rimT);
   } else {
@@ -770,19 +848,25 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
       for (const c of this.corridorsAsset.corridors) {
         const isAct = this.routeFilter === 'ALL' || c.routeId === this.routeFilter;
         if (isAct !== wantActive) continue;
-        pushRibbon(target, c.merc, [1, 1, 1], -3.9, 0);
+        if (c.corridorKind === 'underground') continue; // underground tunnel renders with subtle hollow/dashed walls instead of solid white viaduct casing
+        const casingRgb: [number, number, number] = c.routeId === 'MRT_NS' ? [0.94, 0.96, 0.98] : [1, 1, 1];
+        pushRibbon(target, c.merc, casingRgb, -3.9, 0);
       }
       for (const c of this.corridorsAsset.corridors) {
         const isAct = this.routeFilter === 'ALL' || c.routeId === this.routeFilter;
         if (isAct !== wantActive) continue;
+        const isUnderground = c.corridorKind === 'underground';
         const baseRgb = ROUTE_RGB[c.routeId];
-        const softRgb: [number, number, number] = [
-          baseRgb[0] * 0.6 + 0.4,
-          baseRgb[1] * 0.6 + 0.4,
-          baseRgb[2] * 0.6 + 0.4,
-        ];
-        const style = c.singleTrack ? 1 : 0;
-        pushRibbon(target, c.merc, softRgb, -2.35, style);
+        const softRgb: [number, number, number] =
+          c.routeId === 'MRT_NS'
+            ? (isUnderground ? [0.44, 0.48, 0.56] : [0.62, 0.65, 0.70])
+            : [
+                baseRgb[0] * 0.6 + 0.4,
+                baseRgb[1] * 0.6 + 0.4,
+                baseRgb[2] * 0.6 + 0.4,
+              ];
+        const style = isUnderground ? 6 : c.singleTrack ? 1 : 0;
+        pushRibbon(target, c.merc, softRgb, isUnderground ? -2.9 : -2.35, style);
       }
     };
 
@@ -820,18 +904,32 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     const hasFocus = Boolean(this.selectedLaneId || this.focusedRouteId);
     for (const c of this.corridorsAsset.corridors) {
       const isDim = this.routeFilter !== 'ALL' && c.routeId !== this.routeFilter;
-      const rgb = soften(ROUTE_RGB[c.routeId]);
+      const isUnderground = c.corridorKind === 'underground';
+      const rgb: [number, number, number] =
+        c.routeId === 'MRT_NS'
+          ? (isUnderground ? [0.52, 0.56, 0.63] : [0.68, 0.71, 0.76])
+          : soften(ROUTE_RGB[c.routeId]);
       const casing = isDim ? dimCasing : c.routeId === 'TANJUNGPRIUK' ? overCasing : underCasing;
       const color = isDim ? dimColor : c.routeId === 'TANJUNGPRIUK' ? overColor : underColor;
       const laneRuns = c.deepLaneRuns || [];
       for (const lr of laneRuns) {
         if (!lr.merc || lr.merc.length < 4) continue;
-        pushRibbon(casing, lr.merc, [1, 1, 1], 5.6, 5, 0);
+        if (!isUnderground) {
+          pushRibbon(casing, lr.merc, [1, 1, 1], 5.6, 5, 0);
+        }
         const softColors =
           !hasFocus && !isDim && lr.colors
             ? lr.colors.map((v) => v * 0.65 + 0.35)
             : undefined;
-        pushRibbon(color, lr.merc, rgb, 2.4, lr.candidate || c.singleTrack ? 1 : 0, 0, softColors);
+        pushRibbon(
+          color,
+          lr.merc,
+          rgb,
+          isUnderground ? 3.2 : 2.4,
+          isUnderground ? 6 : lr.candidate || c.singleTrack ? 1 : 0,
+          0,
+          softColors,
+        );
       }
     }
 
@@ -1169,8 +1267,9 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
         halfWidPx = 6.8 - zt * 1.3;
       }
 
-      // Selected train gets +100 (full color + breathing pulse); lane-route trains stay full color when lane selected
-      const modeSelOffset = isSelected ? 100.0 : isFocusedTrain ? 100.0 : 0.0;
+      // Selected train gets +100 (full color + breathing pulse); MRT gets +200 (black/metallic + tapered nose)
+      const mrtOffset = routeId === 'MRT_NS' ? 200.0 : 0.0;
+      const modeSelOffset = (isSelected ? 100.0 : isFocusedTrain ? 100.0 : 0.0) + mrtOffset;
 
       if (!deep && physLenPx <= halfWidPx * 2.5) {
         // Transition to circle earlier whenever 1:1 physical length would be too small

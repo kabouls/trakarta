@@ -234,7 +234,71 @@ const CURATED_STATION_FACTS: Record<string, LocalizedFact[]> = {
       en: 'Northernmost terminus of the Jabodetabek KRL Commuter Line network.',
     },
   ],
+  MRT_LBB: [
+    {
+      id: 'Terminus selatan MRT Jakarta yang berdampingan langsung dengan Depo Lebak Bulus.',
+      en: 'Southern terminus of MRT Jakarta, located right beside Lebak Bulus Depot.',
+    },
+    {
+      id: 'Beroperasi resmi sejak 24 Maret 2019 sebagai stasiun layang paling selatan Lin Utara–Selatan.',
+      en: 'Officially opened March 24, 2019 as the southernmost elevated station on the North–South Line.',
+    },
+  ],
+  MRT_BLM: [
+    {
+      id: 'Stasiun layang MRT Jakarta dengan 3 jalur aktif untuk putar balik dan layanan padat.',
+      en: 'Elevated MRT Jakarta station featuring 3 active tracks for turnbacks and peak service.',
+    },
+    {
+      id: 'Terhubung langsung dengan Blok M Plaza dan kawasan transit legendaris Jakarta Selatan.',
+      en: 'Directly connected to Blok M Plaza and South Jakarta’s historic transit hub.',
+    },
+  ],
+  MRT_DKA: [
+    {
+      id: 'Simpul transit utama yang menghubungkan MRT Jakarta, KRL Sudirman, KA Bandara, dan LRT Jabodebek.',
+      en: 'Major multimodal hub connecting MRT Jakarta, Sudirman KRL, Airport Rail, and LRT Jabodebek.',
+    },
+    {
+      id: 'Salah satu stasiun bawah tanah terdalam di koridor Sudirman–Thamrin.',
+      en: 'One of the deepest underground stations along the Sudirman–Thamrin corridor.',
+    },
+  ],
+  MRT_BHI: [
+    {
+      id: 'Stasiun bawah tanah terminus utara Fase 1 tepat di bawah ikon Bundaran Hotel Indonesia.',
+      en: 'Phase 1 northern underground terminus directly beneath the iconic Bundaran HI monument.',
+    },
+    {
+      id: 'Terintegrasi langsung melalui terowongan bawah tanah dengan Halte TransJakarta Bundaran HI.',
+      en: 'Directly linked via underground concourse to the Bundaran HI TransJakarta shelter.',
+    },
+  ],
 };
+
+/** General MRT Jakarta facts for stations without a bespoke set. */
+const GENERAL_MRT_FACTS: LocalizedFact[] = [
+  {
+    id: 'MRT Jakarta (Ratangga) resmi beroperasi komersial pada 24 Maret 2019 sebagai MRT pertama di Indonesia.',
+    en: 'MRT Jakarta (Ratangga) began commercial service on March 24, 2019 as Indonesia’s first metro.',
+  },
+  {
+    id: 'Nama "Ratangga" berasal dari bahasa Jawa Kuno yang berarti kereta perang yang tangguh dan cepat.',
+    en: 'The name "Ratangga" comes from Old Javanese, meaning a swift and resilient chariot.',
+  },
+  {
+    id: 'Satu rangkaian MRT Jakarta terdiri dari 6 kereta berbadan baja nirkarat buatan Nippon Sharyo.',
+    en: 'Each MRT Jakarta trainset consists of 6 stainless-steel cars built by Nippon Sharyo.',
+  },
+  {
+    id: 'Lin Utara–Selatan sepanjang 15,7 km mencakup 7 stasiun layang dan 6 stasiun bawah tanah.',
+    en: 'The 15.7 km North–South Line spans 7 elevated stations and 6 underground stations.',
+  },
+  {
+    id: 'Waktu tempuh penuh dari Lebak Bulus hingga Bundaran HI hanya sekitar 29–30 menit.',
+    en: 'End-to-end travel from Lebak Bulus to Bundaran HI takes roughly 29–30 minutes.',
+  },
+];
 
 /** General Jabodetabek KRL facts for stations without a bespoke set (7 concise 1-line facts). */
 const GENERAL_KRL_FACTS: LocalizedFact[] = [
@@ -273,7 +337,8 @@ const GENERAL_KRL_FACTS: LocalizedFact[] = [
  * the user selects that station (opens 1-2 -> fact 0, opens 3-4 -> fact 1, etc.).
  */
 export function pickStationFact(station: StationInfo, locale: Locale, openCount: number): string {
-  const pool = CURATED_STATION_FACTS[station.id] ?? GENERAL_KRL_FACTS;
+  const isMrt = station.routes.includes('MRT_NS');
+  const pool = CURATED_STATION_FACTS[station.id] ?? (isMrt ? GENERAL_MRT_FACTS : GENERAL_KRL_FACTS);
   // Offset general pool slightly per station ID so different regular stations don't all start on the exact same fact
   let idOffset = 0;
   if (!CURATED_STATION_FACTS[station.id]) {

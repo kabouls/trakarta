@@ -12,6 +12,7 @@ const ROUTE_SHORT_LABELS: Record<RouteId, string> = {
   RANGKASBITUNG: 'RKB',
   TANGERANG: 'TNG',
   TANJUNGPRIUK: 'TJP',
+  MRT_NS: 'MRT',
 };
 
 export interface NotificationFeedCallbacks {

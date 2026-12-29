@@ -16,6 +16,8 @@ import {
 } from '../data/types.js';
 
 const ACTIVE_WINDOW_SECONDS = 45 * 60;
+/** Max terminus turnaround layover (45 min) for chaining an arriving trainset to its next outbound trip */
+const MAX_TURNAROUND_LAYOVER_SEC = 45 * 60;
 const METERS_TO_MERC = 1 / 40075016.685; // near Jakarta (-6.2 deg lat, cos ~ 0.994)
 
 const ROUTE_INDEX: Record<RouteId, number> = {
@@ -24,6 +26,7 @@ const ROUTE_INDEX: Record<RouteId, number> = {
   RANGKASBITUNG: 2,
   TANGERANG: 3,
   TANJUNGPRIUK: 4,
+  MRT_NS: 5,
 };
 
 interface StationProjection {
@@ -214,6 +217,7 @@ export class ScheduleEngine {
   private junctions = new Map<string, { mA: number; mB: number; distSq: number }>();
   private hopCache = new Map<string, ResolvedHop | null>();
   private tripSpines = new Map<string, TripSpine>();
+  private turnaroundByTripIdx = new Map<number, { prevTripId: string; layoverStartSec: number }>();
 
   constructor(corridorsAsset: CorridorsAsset, stationsAsset: StationsAsset, scheduleAsset: ScheduleAsset) {
     this.corridors = corridorsAsset.corridors;
@@ -222,6 +226,65 @@ export class ScheduleEngine {
     this.schedule = scheduleAsset;
     this.precomputeStationProjections();
     this.precomputeJunctions();
+    this.buildTurnaroundChains();
+  }
+
+  /**
+   * Deterministically chain arriving trips at terminus stations to their next scheduled outbound trip
+   * on the same route (FIFO within MAX_TURNAROUND_LAYOVER_SEC) so operating trainsets dwell visibly
+   * at the terminus and depart smoothly on their next trip without ever disappearing from the map.
+   */
+  private buildTurnaroundChains(): void {
+    const trips = this.schedule.trips;
+    const order = trips.map((_, idx) => idx);
+    order.sort((a, b) => {
+      const da = trips[a].s[0]?.[2] ?? 0;
+      const db = trips[b].s[0]?.[2] ?? 0;
+      return da - db || a - b;
+    });
+
+    const restingPool = new Map<string, { tripId: string; lastArr: number }[]>();
+    for (const ti of order) {
+      const trip = trips[ti];
+      const stops = trip.s;
+      if (stops.length < 2) continue;
+
+      const originIdx = stops[0][0];
+      const firstDep = stops[0][2];
+      const destIdx = stops[stops.length - 1][0];
+      const lastArr = stops[stops.length - 1][1];
+
+      const originKey = `${trip.r}|${originIdx}`;
+      const candidates = restingPool.get(originKey);
+      if (candidates && candidates.length > 0) {
+        // Pick earliest-arrived trainset that arrived before this departure within MAX_TURNAROUND_LAYOVER_SEC
+        let bestIdx = -1;
+        let bestArr = Infinity;
+        for (let i = 0; i < candidates.length; i++) {
+          const c = candidates[i];
+          const gap = firstDep - c.lastArr;
+          if (gap >= 0 && gap <= MAX_TURNAROUND_LAYOVER_SEC && c.lastArr < bestArr) {
+            bestArr = c.lastArr;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx >= 0) {
+          const [matched] = candidates.splice(bestIdx, 1);
+          this.turnaroundByTripIdx.set(ti, {
+            prevTripId: matched.tripId,
+            layoverStartSec: matched.lastArr,
+          });
+        }
+      }
+
+      const destKey = `${trip.r}|${destIdx}`;
+      let destBucket = restingPool.get(destKey);
+      if (!destBucket) {
+        destBucket = [];
+        restingPool.set(destKey, destBucket);
+      }
+      destBucket.push({ tripId: trip.id, lastArr });
+    }
   }
 
   private precomputeStationProjections(): void {
@@ -520,6 +583,7 @@ export class ScheduleEngine {
       RANGKASBITUNG: 0,
       TANGERANG: 0,
       TANJUNGPRIUK: 0,
+      MRT_NS: 0,
     };
     const activeStationRoutes: Record<string, boolean> = {};
     const trains: ActiveTrainMeta[] = [];
@@ -546,44 +610,52 @@ export class ScheduleEngine {
         }
       }
 
-      if (sec < firstDep || sec > lastArr) continue;
+      const turnaround = this.turnaroundByTripIdx.get(ti);
+      const isTurnaroundDwell = Boolean(
+        turnaround && sec > turnaround.layoverStartSec && sec < firstDep,
+      );
+
+      if (!isTurnaroundDwell && (sec < firstDep || sec > lastArr)) continue;
       routeCounts[trip.r] += 1;
       if (routeFilter !== 'ALL' && trip.r !== routeFilter) continue;
 
       const spine = this.getOrBuildTripSpine(trip);
-      const carCount = trip.r === 'TANJUNGPRIUK' ? 8 : trip.r === 'TANGERANG' ? 8 : 10;
+      const carCount =
+        trip.r === 'MRT_NS' ? 6 : trip.r === 'TANJUNGPRIUK' ? 8 : trip.r === 'TANGERANG' ? 8 : 10;
       const routeIdx = ROUTE_INDEX[trip.r];
 
       let centerM = spine.stopCumM[0];
       let isMoving = 0;
       let fromIdx = stops[0][0];
-      let toIdx = stops[0][0];
-      let nextArrivalSec = stops[0][1];
+      let toIdx = stops[Math.min(1, stops.length - 1)][0];
+      let nextArrivalSec = stops[0][2];
       let progress = 0;
       let singleTrack = spine.singleTrackAtStop[0] === 1;
 
-      for (let i = 0; i < stops.length; i++) {
-        const [stIdx, arr, dep] = stops[i];
-        if (sec >= arr && sec <= dep) {
-          fromIdx = stIdx;
-          toIdx = stops[Math.min(i + 1, stops.length - 1)][0];
-          nextArrivalSec = dep;
-          centerM = spine.stopCumM[i];
-          isMoving = 0;
-          singleTrack = spine.singleTrackAtStop[i] === 1;
-          break;
-        }
-        if (i + 1 < stops.length) {
-          const [nextStIdx, nextArr] = stops[i + 1];
-          if (sec > dep && sec < nextArr) {
+      if (!isTurnaroundDwell) {
+        for (let i = 0; i < stops.length; i++) {
+          const [stIdx, arr, dep] = stops[i];
+          if (sec >= arr && sec <= dep) {
             fromIdx = stIdx;
-            toIdx = nextStIdx;
-            nextArrivalSec = nextArr;
-            progress = smoothKinematics((sec - dep) / Math.max(1, nextArr - dep));
-            centerM = spine.stopCumM[i] + (spine.stopCumM[i + 1] - spine.stopCumM[i]) * progress;
-            isMoving = 1;
+            toIdx = stops[Math.min(i + 1, stops.length - 1)][0];
+            nextArrivalSec = dep;
+            centerM = spine.stopCumM[i];
+            isMoving = 0;
             singleTrack = spine.singleTrackAtStop[i] === 1;
             break;
+          }
+          if (i + 1 < stops.length) {
+            const [nextStIdx, nextArr] = stops[i + 1];
+            if (sec > dep && sec < nextArr) {
+              fromIdx = stIdx;
+              toIdx = nextStIdx;
+              nextArrivalSec = nextArr;
+              progress = smoothKinematics((sec - dep) / Math.max(1, nextArr - dep));
+              centerM = spine.stopCumM[i] + (spine.stopCumM[i + 1] - spine.stopCumM[i]) * progress;
+              isMoving = 1;
+              singleTrack = spine.singleTrackAtStop[i] === 1;
+              break;
+            }
           }
         }
       }
@@ -621,6 +693,8 @@ export class ScheduleEngine {
         progress,
         mx: centerPt.mx,
         my: centerPt.my,
+        ...(isTurnaroundDwell ? { isTurnaroundDwell: true } : {}),
+        ...(turnaround ? { previousTripId: turnaround.prevTripId } : {}),
       });
     }
 

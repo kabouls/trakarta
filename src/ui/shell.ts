@@ -30,7 +30,7 @@ import {
 import { NotificationCenter } from './notifications.js';
 import { renderCrowdBadge, renderCrowdPrompt } from './crowd-widget.js';
 
-const TRANSIT_STATION_IDS = new Set(['MRI', 'THB', 'DU', 'JAKK', 'KPB', 'JNG']);
+const TRANSIT_STATION_IDS = new Set(['MRI', 'THB', 'DU', 'JAKK', 'KPB', 'JNG', 'MRT_DKA']);
 
 export type SidebarTab = 'overview' | 'journey' | 'sources';
 
@@ -371,12 +371,16 @@ export class TrakartaShell {
     delete this.calloutEl.dataset.routeId;
     delete this.calloutEl.dataset.laneKey;
     this.calloutEl.dataset.trainId = train.tripId;
+    const trainDisplayTitle =
+      train.routeId === 'MRT_NS'
+        ? `${train.trainNumber} · ${train.headsign}`
+        : `KA ${train.trainNumber} · ${train.headsign}`;
     this.recordRecentHistory({
       kind: 'train',
       key: `tr:${train.tripId}`,
       tripId: train.tripId,
       routeId: train.routeId,
-      title: `KA ${train.trainNumber} → ${train.headsign}`,
+      title: train.routeId === 'MRT_NS' ? `${train.trainNumber} → ${train.headsign}` : `KA ${train.trainNumber} → ${train.headsign}`,
       sub: str.routes[train.routeId],
       color,
     });
@@ -384,9 +388,15 @@ export class TrakartaShell {
     this.calloutEl.classList.remove('hidden');
     document.body.classList.add('has-selection');
 
+    const prevScrollTop = sameTrain ? this.calloutEl.scrollTop : 0;
+    const prevTimelineScrollTop = sameTrain
+      ? (this.calloutEl.querySelector<HTMLElement>('.timeline-list')?.scrollTop ?? 0)
+      : -1;
     const status =
       train.motionState === 'AT_STATION'
-        ? `${str.atStation}: ${train.fromStationName}`
+        ? train.isTurnaroundDwell
+          ? `${str.atStation}: ${train.fromStationName} · ${str.departing} ${formatClock(train.nextArrivalSec).slice(0, 5)}`
+          : `${str.atStation}: ${train.fromStationName}`
         : `${str.movingTo} ${train.toStationName} (${formatClock(train.nextArrivalSec).slice(0, 5)})`;
 
     this.calloutEl.innerHTML = '';
@@ -400,7 +410,7 @@ export class TrakartaShell {
     headerText.className = 'callout-header-text';
     const title = document.createElement('div');
     title.className = 'callout-title';
-    title.textContent = `KA ${train.trainNumber} · ${train.headsign}`;
+    title.textContent = trainDisplayTitle;
     const metaLine = document.createElement('div');
     metaLine.className = 'callout-meta-line';
     metaLine.textContent = `${str.routes[train.routeId]} · ${str.simBadge}`;
@@ -468,7 +478,9 @@ export class TrakartaShell {
         if (stop.status === 'CURRENT') currentEl = row;
       }
       this.calloutEl.append(tlHead, list);
-      if (currentEl) {
+      if (prevTimelineScrollTop >= 0) {
+        list.scrollTop = prevTimelineScrollTop;
+      } else if (currentEl) {
         requestAnimationFrame(() => {
           list.scrollTop = Math.max(0, currentEl!.offsetTop - 48);
         });
@@ -477,6 +489,9 @@ export class TrakartaShell {
     const trainPrompt = this.getOrBuildCrowdPrompt('train', train.tripId, prevPrompt, sameTrain);
     if (trainPrompt) this.calloutEl.append(trainPrompt);
     this.calloutEl.append(this.makeDonateFooter());
+    if (sameTrain && prevScrollTop > 0) {
+      this.calloutEl.scrollTop = prevScrollTop;
+    }
   }
 
   private buildRailDiagramElement(rail: LaneRailModel, accentColor: string, isStriped: boolean): HTMLElement {
@@ -1488,17 +1503,21 @@ export class TrakartaShell {
       RANGKASBITUNG: 'RKB',
       TANGERANG: 'TNG',
       TANJUNGPRIUK: 'TJP',
+      MRT_NS: 'MRT',
     };
 
     for (const r of ROUTE_ORDER) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `route-pill${this.routeFilter === r ? ' is-active' : ''}`;
+      btn.className = `route-pill${this.routeFilter === r ? ' is-active' : ''}${r === 'MRT_NS' ? ' is-mrt' : ''}`;
       btn.dataset.route = r;
       btn.title = str.routes[r];
       const dot = document.createElement('span');
       dot.className = 'route-dot';
-      dot.style.background = ROUTE_COLORS[r];
+      dot.style.background =
+        r === 'MRT_NS'
+          ? 'linear-gradient(135deg, #0f172a 0%, #64748b 52%, #e2e8f0 100%)'
+          : ROUTE_COLORS[r];
       const fullSpan = document.createElement('span');
       fullSpan.className = 'route-pill-full';
       fullSpan.textContent = str.routes[r];

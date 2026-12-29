@@ -771,6 +771,20 @@ async function bootstrap(): Promise<void> {
       trainLabels?.updateFrame(latestFrame);
       shell.updateFrame(latestFrame);
 
+      // Seamless terminus turnaround handoff: if the selected/followed train just finished its trip
+      // and is continuing as its next scheduled outbound trip, transition selection & follow smoothly
+      if (selectedTrainTripId) {
+        const curActive = latestFrame.trains.find((tr) => tr.tripId === selectedTrainTripId);
+        if (!curActive) {
+          const nextTurnaround = latestFrame.trains.find((tr) => tr.previousTripId === selectedTrainTripId);
+          if (nextTurnaround) {
+            const wasFollowing = followTripId === selectedTrainTripId;
+            openTrainById(nextTurnaround.tripId, false, wasFollowing);
+            lastCalloutRefreshSec = serviceSeconds;
+          }
+        }
+      }
+
       if (followTripId && mapHandle) {
         const head = mapHandle.railLayer.getTrainHeadMerc(followTripId);
         const ft = latestFrame.trains.find((tr) => tr.tripId === followTripId);
@@ -788,8 +802,15 @@ async function bootstrap(): Promise<void> {
           openRouteDetails(selectedRouteDetailsId);
         }
       } else if (Math.abs(serviceSeconds - lastCalloutRefreshSec) >= 2) {
-        // Live-update open station/lane/route rail diagrams every 2s (preserving exact scroll position)
-        if (selectedStationId) {
+        // Live-update open station/lane/route/train detail callouts every 2s (preserving exact scroll position)
+        if (selectedTrainTripId) {
+          const activeTr = latestFrame.trains.find((tr) => tr.tripId === selectedTrainTripId);
+          if (activeTr) {
+            const timeline = getTrainTimeline(data.schedule, data.stations, activeTr.tripId, serviceSeconds);
+            shell.showTrainCallout(activeTr, timeline, followTripId === activeTr.tripId);
+            lastCalloutRefreshSec = serviceSeconds;
+          }
+        } else if (selectedStationId) {
           openStationById(selectedStationId, false);
         } else if (selectedBoardCode && selectedLaneId) {
           openBoardLane(selectedBoardCode, selectedLaneId, false);

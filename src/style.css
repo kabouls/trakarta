@@ -116,12 +116,13 @@ body,
 .route-pills {
   position: absolute;
   top: 14px;
-  left: 50%;
+  left: calc(50% + 166px);
   transform: translateX(-50%);
+  max-width: calc(100vw - 440px);
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   padding: 5px 6px;
   background: var(--surface);
   border: 1px solid var(--border);

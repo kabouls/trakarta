@@ -364,7 +364,8 @@ export class TrainLabelsOverlay {
       const rawHs = (tr.headsign || tr.toStationName || '').replace(/\s+VIA\s+.*/i, '').trim();
       const shortHs = rawHs
         .toLowerCase()
-        .replace(/\b\w/g, (ch) => ch.toUpperCase());
+        .replace(/\b\w/g, (ch) => ch.toUpperCase())
+        .replace(/\b(Hi|Bni|Asean|Mrt)\b/g, (m) => m.toUpperCase());
       const label = shortHs ? `${tr.trainNumber} → ${shortHs}` : tr.trainNumber;
       const tw = this.measureCached('p', label) + 12;
       const th = 17;

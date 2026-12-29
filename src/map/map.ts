@@ -44,8 +44,8 @@ function buildBasemapStyle(): string {
   return 'https://tiles.openfreemap.org/styles/positron';
 }
 
-/** Canonical KRL Jabodetabek transit/interchange stations (Angke/Sudirman are not KRL transit; Jatinegara is) */
-export const TRANSIT_STATION_IDS = new Set(['MRI', 'THB', 'DU', 'JAKK', 'KPB', 'JNG']);
+/** Canonical Jabodetabek transit/interchange stations */
+export const TRANSIT_STATION_IDS = new Set(['MRI', 'THB', 'DU', 'JAKK', 'KPB', 'JNG', 'MRT_DKA']);
 
 function stationsToGeoJson(stations: StationsAsset): GeoJSON.FeatureCollection<GeoJSON.Point> {
   return {

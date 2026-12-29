@@ -48,8 +48,12 @@ describe('Trakarta v2 static data & PWA assets', () => {
     }
   });
 
-  it('contains 94 stations, 7 schematic boards with non-overlapping labelPlacement and lane metadata', () => {
-    expect(stations.stations.length).toBe(94);
+  it('contains 94 KRL stations + 13 MRT Jakarta stations, and 7 schematic boards with non-overlapping labelPlacement', () => {
+    const krlStations = stations.stations.filter((s) => !s.routes.includes('MRT_NS'));
+    const mrtStations = stations.stations.filter((s) => s.routes.includes('MRT_NS'));
+    expect(krlStations.length).toBe(94);
+    expect(mrtStations.length).toBe(13);
+    expect(stations.stations.length).toBe(107);
     expect(boards.boards.length).toBe(7);
     const codes = boards.boards.map((b) => b.code).sort();
     expect(codes).toEqual(['CTA', 'DU', 'JAKK', 'JNG', 'KPB', 'MRI', 'THB']);
@@ -283,5 +287,37 @@ describe('Trakarta v2 Transit Queries (Departures, Timelines, 0/1-Transfer Journ
     expect(sudRails[0].rail.trains.length).toBeLessThanOrEqual(2);
     expect(sudRails[1].rail.trains.length).toBeLessThanOrEqual(2);
     expect(sudRails[0].directionLabel).not.toBe(sudRails[1].directionLabel);
+  });
+
+  it('keeps KRL and MRT trains visibly stopping at terminus during turnaround and smoothly resumes on next trip', () => {
+    const simEngine = new ScheduleEngine(corridors, stations, schedule);
+    // Mid-morning peak (08:30 WIB): verify both KRL and MRT have active turnaround dwell trains
+    const peakFrame = simEngine.evaluate(8 * 3600 + 30 * 60, 'ALL');
+    const krlDwell = peakFrame.trains.find((tr) => tr.routeId !== 'MRT_NS' && tr.isTurnaroundDwell && tr.previousTripId);
+    const mrtDwell = peakFrame.trains.find((tr) => tr.routeId === 'MRT_NS' && tr.isTurnaroundDwell && tr.previousTripId);
+    expect(krlDwell).toBeDefined();
+    expect(mrtDwell).toBeDefined();
+
+    // Verify zero-gap continuity for MRT turnaround: prev trip ends -> dwell at terminus -> departs smoothly
+    const prevTrip = schedule.trips.find((t) => t.id === mrtDwell!.previousTripId)!;
+    const nextTrip = schedule.trips.find((t) => t.id === mrtDwell!.tripId)!;
+    const arrSec = prevTrip.s[prevTrip.s.length - 1][1];
+    const depSec = nextTrip.s[0][2];
+
+    const fArrive = simEngine.evaluate(arrSec, 'MRT_NS');
+    expect(fArrive.trains.some((tr) => tr.tripId === prevTrip.id)).toBe(true);
+
+    const fLayover = simEngine.evaluate(arrSec + 1, 'MRT_NS');
+    const dwelling = fLayover.trains.find((tr) => tr.tripId === nextTrip.id);
+    expect(dwelling).toBeDefined();
+    expect(dwelling!.motionState).toBe('AT_STATION');
+    expect(dwelling!.isTurnaroundDwell).toBe(true);
+    expect(dwelling!.previousTripId).toBe(prevTrip.id);
+
+    const fDepart = simEngine.evaluate(depSec + 5, 'MRT_NS');
+    const departed = fDepart.trains.find((tr) => tr.tripId === nextTrip.id);
+    expect(departed).toBeDefined();
+    expect(departed!.motionState).toBe('MOVING');
+    expect(departed!.isTurnaroundDwell).toBeUndefined();
   });
 });
