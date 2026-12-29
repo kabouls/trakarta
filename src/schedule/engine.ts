@@ -15,7 +15,7 @@ import {
   type StationsAsset,
 } from '../data/types.js';
 
-const ACTIVE_WINDOW_SECONDS = 15 * 60;
+const ACTIVE_WINDOW_SECONDS = 45 * 60;
 const METERS_TO_MERC = 1 / 40075016.685; // near Jakarta (-6.2 deg lat, cos ~ 0.994)
 
 const ROUTE_INDEX: Record<RouteId, number> = {

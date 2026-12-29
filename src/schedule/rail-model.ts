@@ -459,8 +459,8 @@ export function buildStationLaneRails(
         const dirFilter = lane.pairDir === 'A' ? 0 : 1;
         candidates = allRouteCandidates.filter((c) => c.dirId === dirFilter);
       }
-      const routeActive = Boolean(activeRoutes[`${board.code}|${lane.routeId}`]);
-      const isActive = !lane.candidate && (routeActive || candidates.length > 0);
+      const hasTrainWithin45Min = candidates.some((c) => c.etaSec <= 45 * 60);
+      const isActive = !lane.candidate && hasTrainWithin45Min;
       if (lane.candidate && candidates.length === 0) continue;
 
       const rail = buildRailFromCandidates(schedule, stations, station.id, candidates, lane.routeId);
@@ -484,7 +484,50 @@ export function buildStationLaneRails(
         rail,
       });
     }
-    if (result.length > 0) return result;
+    if (result.length > 0) {
+      // Merge identical same-direction island-platform pairs (e.g. Manggarai Jalur 9 & Jalur 10 -> "Jalur 9–10")
+      // so commuters don't see duplicate cards when PPKA dynamically dispatches between paired tracks.
+      const merged: StationLaneIllustration[] = [];
+      const groupIndexByKey = new Map<string, number>();
+
+      const normalizeDirKey = (d: string) =>
+        d
+          .toLowerCase()
+          .replace(/^toward\s+|^arah\s+|^→\s*/i, '')
+          .replace(/\s*\(pair[^)]*\)/i, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+
+      const extractNums = (text: string): number[] =>
+        (text.match(/\d+/g) || []).map(Number).filter((n) => Number.isFinite(n));
+
+      for (const item of result) {
+        const trainSig = item.rail.trains.map((t) => t.tripId).join(',');
+        const key = `${item.routeId}|${item.candidate ? 'c' : 's'}|${normalizeDirKey(item.directionLabel)}|${trainSig}`;
+        const existingIdx = groupIndexByKey.get(key);
+        if (existingIdx === undefined) {
+          groupIndexByKey.set(key, merged.length);
+          merged.push(item);
+        } else {
+          const base = merged[existingIdx];
+          const nums = [...new Set([...extractNums(base.title), ...extractNums(item.title)])].sort((a, b) => a - b);
+          if (nums.length >= 2) {
+            const range = `${nums[0]}–${nums[nums.length - 1]}`;
+            base.title = `Jalur ${range}`;
+            if (base.platformInfo) {
+              const idSuffix = base.platformInfo.id.replace(/^Peron\s+[\d–-]+/i, '').trim();
+              const enSuffix = base.platformInfo.en.replace(/^Platform\s+[\d–-]+/i, '').trim();
+              base.platformInfo = {
+                id: `Peron ${range}${idSuffix ? ` ${idSuffix}` : ''} · PPKA dinamis`,
+                en: `Platform ${range}${enSuffix ? ` ${enSuffix}` : ''} · Dynamic dispatch`,
+              };
+            }
+          }
+          base.isActive = base.isActive || item.isActive;
+        }
+      }
+      return merged;
+    }
   }
 
   // Regular stations (no schematic board): separate by actual upstream approach station (both directions!)
@@ -534,7 +577,7 @@ export function buildStationLaneRails(
         title: `Jalur ${laneNum}`,
         directionLabel: `→ ${shortHs}`,
         platformInfo: null,
-        isActive: true,
+        isActive: dirCandidates.some((c) => c.etaSec <= 45 * 60),
         candidate: false,
         rail,
       });
