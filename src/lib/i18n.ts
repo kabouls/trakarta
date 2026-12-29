@@ -7,7 +7,7 @@ const STRINGS = {
     appTitle: 'Trakarta',
     searchPlaceholder: 'Cari stasiun atau KA...',
     allRoutes: 'Semua',
-    tabOverview: 'Ikhtisar',
+    tabOverview: 'Overview',
     tabJourney: 'Perjalanan',
     tabSources: 'Sumber',
     infoTitle: 'Informasi KRL',
