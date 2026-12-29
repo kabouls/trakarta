@@ -1,8 +1,41 @@
-import type { Locale } from '../data/types.js';
+import {
+  DEFAULT_ENABLED_ROUTES,
+  getRouteMode,
+  ROUTE_COLORS,
+  ROUTE_ORDER,
+  TRANSIT_MODES,
+  type Locale,
+  type RouteId,
+  type TransitMode,
+} from '../data/types.js';
+import { t } from '../lib/i18n.js';
 
 const STORAGE_KEY = 'trakarta-v2-intro-dismissed-at';
 const WEEKEND_STORAGE_KEY = 'trakarta-v2-weekend-dismissed-at';
+const ONBOARDING_DONE_KEY = 'trakarta-v2-onboarding-done';
 export const INTRO_RESET_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+const WIZARD_MODE_SVGS: Record<TransitMode, string> = {
+  KRL:
+    '<svg class="mode-logo-svg" viewBox="0 0 24 20" aria-hidden="true">' +
+    '<path d="M18.8 1.5C11.4 1.2 4.6 5.2 2.4 10.6 0.6 15.1 4.2 18.8 10.6 18.8c2.6 0 4.6-.4 6-1l1.2-3.4c-1.8.8-3.8 1.2-5.9 1.2-3.6 0-5.4-1.6-4.5-4.4 1-3 4.8-5.6 9.8-5.7l1.6-4Z" fill="#E31E24"/>' +
+    '<path d="M19.8 2.4 14.2 7.2l4.2.5 1.4-5.3Z" fill="#FDB913"/>' +
+    '</svg>',
+  MRT:
+    '<svg class="mode-logo-svg" viewBox="0 0 26 20" aria-hidden="true">' +
+    '<path d="M2.2 17.8 5.4 5.2C6 2.8 7.5 1.8 9.2 1.8c1.6 0 2.6 1 2.2 3.1L9.6 13c-.3 1.3.1 2.1 1 2.1.8 0 1.4-.7 1.8-2.1l1.9-7.8c.6-2.4 2.1-3.4 3.8-3.4 1.6 0 2.6 1 2.2 3.1L18.5 12h-3l1.7-6.6c.2-.9-.1-1.4-.8-1.4-.6 0-1.1.5-1.4 1.5l-1.9 7.8c-.7 2.8-2.3 4.4-4.6 4.4-1.9 0-3-1.4-2.5-3.8l1.6-6.5c.2-.9-.1-1.4-.8-1.4-.6 0-1.1.5-1.4 1.5L3.8 17.8H2.2Z" fill="#0055A5"/>' +
+    '<path d="M15.1 13.4h3l-.5 1.9c-.3 1.2.1 1.9 1.1 1.9 1.1 0 1.8-.8 2.2-2.4L23.8 2.2h3l-3.1 12.6c-.8 3.2-2.6 4.8-5.3 4.8-2.4 0-3.8-1.6-3.3-4.2l.4-2Z" fill="#39B54A"/>' +
+    '</svg>',
+  LRT:
+    '<svg class="mode-logo-svg" viewBox="0 0 28 18" aria-hidden="true">' +
+    '<path d="M7.6 3.2c-3 0-5.4 2.5-5.4 5.8s2.4 5.8 5.4 5.8c2.2 0 4-1.3 5.8-3.6l1.2-1.5 1.2 1.5c1.8 2.3 3.6 3.6 5.8 3.6 3 0 5.4-2.5 5.4-5.8S24.6 3.2 21.6 3.2c-2.2 0-4 1.3-5.8 3.6l-1.2 1.5-1.2-1.5C11.6 4.5 9.8 3.2 7.6 3.2Zm0 2.7c1.2 0 2.3.8 3.8 2.8l.4.5-.4.5c-1.5 2-2.6 2.8-3.8 2.8-1.6 0-2.8-1.4-2.8-3.3s1.2-3.3 2.8-3.3Zm14 0c1.6 0 2.8 1.4 2.8 3.3s-1.2 3.3-2.8 3.3c-1.2 0-2.3-.8-3.8-2.8l-.4-.5.4-.5c1.5-2 2.6-2.8 3.8-2.8Z" fill="#E31E24"/>' +
+    '</svg>',
+};
+
+export interface WelcomeModalOptions {
+  getEnabledRoutes?: () => readonly RouteId[];
+  onApplyEnabledRoutes?: (routes: readonly RouteId[]) => void;
+}
 
 /**
  * Editable community & donation links.
@@ -63,6 +96,22 @@ const PUBLIC_SOURCES = [
   },
 ] as const;
 
+export function isOnboardingCompleted(): boolean {
+  try {
+    return localStorage.getItem(ONBOARDING_DONE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markOnboardingCompleted(): void {
+  try {
+    localStorage.setItem(ONBOARDING_DONE_KEY, '1');
+  } catch {
+    // Ignore storage quota / private-mode restrictions
+  }
+}
+
 export function shouldShowWelcomeModal(nowMs = Date.now()): boolean {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -116,18 +165,25 @@ export class WelcomeModal {
   private locale: Locale;
   private backdropEl: HTMLDivElement | null = null;
   private showingQris = false;
+  private step: 'onboarding' | 'welcome' = 'welcome';
+  private startedInWizard = false;
+  private draftRoutes: RouteId[] = [...DEFAULT_ENABLED_ROUTES];
   private neverShowChecked = false;
   private onCloseCb: (() => void) | null = null;
+  private options: WelcomeModalOptions;
   private onKeyDownBound: (e: KeyboardEvent) => void;
 
-  constructor(locale: Locale, onClose?: () => void) {
+  constructor(locale: Locale, onClose?: () => void, options: WelcomeModalOptions = {}) {
     this.locale = locale;
     this.onCloseCb = onClose ?? null;
+    this.options = options;
     this.onKeyDownBound = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && this.backdropEl) {
         if (this.showingQris) {
           this.showingQris = false;
           this.renderContent();
+        } else if (this.step === 'onboarding') {
+          this.finishOnboardingAndAdvance();
         } else {
           this.close(false);
         }
@@ -149,7 +205,20 @@ export class WelcomeModal {
   }
 
   public open(force = false): void {
-    if (!force && !shouldShowWelcomeModal()) return;
+    const needsOnboarding = !force && !isOnboardingCompleted();
+    const needsWelcome = force || shouldShowWelcomeModal();
+    if (!needsOnboarding && !needsWelcome) return;
+
+    if (needsOnboarding) {
+      this.step = 'onboarding';
+      this.startedInWizard = true;
+      const cur = this.options.getEnabledRoutes?.() ?? DEFAULT_ENABLED_ROUTES;
+      this.draftRoutes = [...cur];
+    } else {
+      this.step = 'welcome';
+      this.startedInWizard = false;
+    }
+
     if (this.backdropEl) {
       this.showingQris = false;
       this.renderContent();
@@ -169,6 +238,8 @@ export class WelcomeModal {
         if (this.showingQris) {
           this.showingQris = false;
           this.renderContent();
+        } else if (this.step === 'onboarding') {
+          this.finishOnboardingAndAdvance();
         } else {
           this.close(false);
         }
@@ -179,6 +250,17 @@ export class WelcomeModal {
     document.body.append(backdrop);
     document.addEventListener('keydown', this.onKeyDownBound);
     this.renderContent();
+  }
+
+  private finishOnboardingAndAdvance(): void {
+    markOnboardingCompleted();
+    this.options.onApplyEnabledRoutes?.(this.draftRoutes);
+    if (shouldShowWelcomeModal()) {
+      this.step = 'welcome';
+      this.renderContent();
+    } else {
+      this.close(false);
+    }
   }
 
   public isOpen(): boolean {
@@ -211,12 +293,38 @@ export class WelcomeModal {
       return;
     }
 
+    if (this.step === 'onboarding') {
+      this.renderOnboardingView(card, isId);
+      this.backdropEl.append(card);
+      return;
+    }
+
     // ── Header ──
     const head = document.createElement('div');
     head.className = 'welcome-header';
+    const badgeRow = document.createElement('div');
+    badgeRow.className = 'welcome-badge-row';
     const badge = document.createElement('span');
     badge.className = 'welcome-badge';
-    badge.textContent = isId ? 'SIMULASI · BUKAN LIVE' : 'SIMULATION · NOT LIVE';
+    badge.textContent = this.startedInWizard
+      ? isId
+        ? '2 / 2 · SIMULASI · BUKAN LIVE'
+        : '2 / 2 · SIMULATION · NOT LIVE'
+      : isId
+        ? 'SIMULASI · BUKAN LIVE'
+        : 'SIMULATION · NOT LIVE';
+    badgeRow.append(badge);
+    if (this.startedInWizard) {
+      const backStepBtn = document.createElement('button');
+      backStepBtn.type = 'button';
+      backStepBtn.className = 'welcome-step-back';
+      backStepBtn.textContent = isId ? '← Ubah Lintas' : '← Edit Lines';
+      backStepBtn.addEventListener('click', () => {
+        this.step = 'onboarding';
+        this.renderContent();
+      });
+      badgeRow.append(backStepBtn);
+    }
 
     const title = document.createElement('h2');
     title.id = 'welcome-modal-title';
@@ -226,10 +334,10 @@ export class WelcomeModal {
     const intro = document.createElement('p');
     intro.className = 'welcome-lead';
     intro.textContent = isId
-      ? 'Peta ini bukan pelacakan live atau GPS. Posisi kereta yang tampil adalah estimasi simulasi berdasarkan data jadwal publik KRL Jabodetabek.'
-      : 'This map is not live GPS tracking. Train positions are schedule-based simulations estimated from public Jabodetabek KRL timetable data.';
+      ? 'Peta ini bukan pelacakan live atau GPS. Posisi kereta yang tampil adalah estimasi simulasi berdasarkan data jadwal publik KRL, MRT & LRT Jabodetabek.'
+      : 'This map is not live GPS tracking. Train positions are schedule-based simulations estimated from public Jabodetabek KRL, MRT & LRT timetable data.';
 
-    head.append(badge, title, intro);
+    head.append(badgeRow, title, intro);
 
     // ── Public Data Sources + External Link Warning ──
     const srcSec = document.createElement('div');
@@ -343,8 +451,163 @@ export class WelcomeModal {
 
     footer.append(toggleLabel, closeBtn);
 
-    card.append(head, srcSec, helpSec, footer);
+    card.className = 'welcome-card has-sticky-footer';
+    const scrollBody = document.createElement('div');
+    scrollBody.className = 'welcome-scroll-body';
+    scrollBody.append(head, srcSec, helpSec);
+
+    card.append(scrollBody, footer);
     this.backdropEl.append(card);
+  }
+
+  private renderOnboardingView(card: HTMLElement, isId: boolean): void {
+    const str = t(this.locale);
+    card.className = 'welcome-card has-sticky-footer';
+
+    const scrollBody = document.createElement('div');
+    scrollBody.className = 'welcome-scroll-body';
+
+    const head = document.createElement('div');
+    head.className = 'welcome-header';
+
+    const badgeRow = document.createElement('div');
+    badgeRow.className = 'welcome-badge-row';
+    const stepBadge = document.createElement('span');
+    stepBadge.className = 'welcome-badge is-step';
+    stepBadge.textContent = isId ? 'LANGKAH 1 / 2 · PREFERENSI AWAL' : 'STEP 1 / 2 · INITIAL SETUP';
+    badgeRow.append(stepBadge);
+
+    const title = document.createElement('h2');
+    title.id = 'welcome-modal-title';
+    title.className = 'welcome-title';
+    title.textContent = isId ? 'Pilih Moda & Lintas Kereta' : 'Choose Modes & Rail Lines';
+
+    const lead = document.createElement('p');
+    lead.className = 'welcome-lead';
+    lead.textContent = isId
+      ? 'Semua lintas aktif secara bawaan. Ketuk untuk mematikan moda atau lintas yang tidak ingin ditampilkan — tersimpan permanen dan bisa diubah kapan saja.'
+      : 'All lines are enabled by default. Tap to turn off any mode or line you do not follow — saved automatically and editable anytime from the top bar.';
+
+    head.append(badgeRow, title, lead);
+
+    const modesWrap = document.createElement('div');
+    modesWrap.className = 'onboarding-modes';
+
+    const MODE_TITLES: Record<TransitMode, string> = {
+      KRL: 'KRL Commuter Line',
+      MRT: 'MRT Jakarta',
+      LRT: 'LRT Jabodebek & LRT Jakarta',
+    };
+
+    const syncLive = () => {
+      this.options.onApplyEnabledRoutes?.(this.draftRoutes);
+      this.renderContent();
+    };
+
+    for (const mode of TRANSIT_MODES) {
+      const modeRoutes = ROUTE_ORDER.filter((r) => getRouteMode(r) === mode);
+      const anyOn = modeRoutes.some((r) => this.draftRoutes.includes(r));
+
+      const box = document.createElement('div');
+      box.className = `onboarding-mode-card${anyOn ? ' is-active' : ''}`;
+
+      const topRow = document.createElement('label');
+      topRow.className = 'onboarding-mode-head';
+
+      const leftInfo = document.createElement('div');
+      leftInfo.className = 'onboarding-mode-title';
+      leftInfo.innerHTML = WIZARD_MODE_SVGS[mode];
+      const nameSpan = document.createElement('span');
+      nameSpan.textContent = MODE_TITLES[mode];
+      leftInfo.append(nameSpan);
+
+      const masterInput = document.createElement('input');
+      masterInput.type = 'checkbox';
+      masterInput.className = 'sim-toggle-input';
+      masterInput.checked = anyOn;
+      masterInput.addEventListener('change', () => {
+        if (masterInput.checked) {
+          this.draftRoutes = [...new Set([...this.draftRoutes, ...modeRoutes])];
+        } else {
+          this.draftRoutes = this.draftRoutes.filter((r) => !modeRoutes.includes(r));
+        }
+        syncLive();
+      });
+      const masterSwitch = document.createElement('span');
+      masterSwitch.className = 'sim-toggle-switch';
+
+      topRow.append(leftInfo, masterInput, masterSwitch);
+      box.append(topRow);
+
+      if (modeRoutes.length > 1) {
+        const chips = document.createElement('div');
+        chips.className = 'onboarding-route-chips';
+        for (const r of modeRoutes) {
+          const isOn = this.draftRoutes.includes(r);
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = `onboarding-route-chip${isOn ? ' is-on' : ''}`;
+          chip.style.setProperty('--chip-color', ROUTE_COLORS[r]);
+          chip.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+
+          const dot = document.createElement('span');
+          dot.className = 'onboarding-route-dot';
+          dot.style.background = ROUTE_COLORS[r];
+
+          const txt = document.createElement('span');
+          txt.textContent = str.routes[r];
+
+          chip.append(dot, txt);
+          chip.addEventListener('click', () => {
+            if (this.draftRoutes.includes(r)) {
+              this.draftRoutes = this.draftRoutes.filter((x) => x !== r);
+            } else {
+              this.draftRoutes = [...this.draftRoutes, r];
+            }
+            syncLive();
+          });
+          chips.append(chip);
+        }
+        box.append(chips);
+      }
+
+      modesWrap.append(box);
+    }
+
+    scrollBody.append(head, modesWrap);
+
+    const footer = document.createElement('div');
+    footer.className = 'welcome-footer';
+
+    const leftMeta = document.createElement('div');
+    leftMeta.className = 'onboarding-footer-meta';
+    const countTxt = document.createElement('span');
+    countTxt.className = 'onboarding-count-text';
+    countTxt.textContent = isId
+      ? `${this.draftRoutes.length} / ${ROUTE_ORDER.length} lintas aktif`
+      : `${this.draftRoutes.length} / ${ROUTE_ORDER.length} lines enabled`;
+    leftMeta.append(countTxt);
+
+    if (this.draftRoutes.length < ROUTE_ORDER.length) {
+      const enableAllBtn = document.createElement('button');
+      enableAllBtn.type = 'button';
+      enableAllBtn.className = 'welcome-step-back';
+      enableAllBtn.textContent = isId ? 'Aktifkan semua' : 'Enable all';
+      enableAllBtn.addEventListener('click', () => {
+        this.draftRoutes = [...ROUTE_ORDER];
+        syncLive();
+      });
+      leftMeta.append(enableAllBtn);
+    }
+
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'welcome-close-btn';
+    nextBtn.textContent = isId ? 'Lanjut →' : 'Next →';
+    nextBtn.addEventListener('click', () => this.finishOnboardingAndAdvance());
+
+    footer.append(leftMeta, nextBtn);
+    card.append(scrollBody, footer);
   }
 
   private renderQrisView(card: HTMLElement, isId: boolean): void {
@@ -534,7 +797,12 @@ export class WeekendModal {
     closeBtn.addEventListener('click', () => this.close(true));
 
     footer.append(toggleLabel, closeBtn);
-    card.append(head, footer);
+    card.className = 'welcome-card has-sticky-footer';
+    const scrollBody = document.createElement('div');
+    scrollBody.className = 'welcome-scroll-body';
+    scrollBody.append(head);
+
+    card.append(scrollBody, footer);
     this.backdropEl.append(card);
   }
 }

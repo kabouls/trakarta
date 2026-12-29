@@ -533,9 +533,24 @@ async function bootstrap(): Promise<void> {
     weekendChecked = true;
     weekendModal.openIfWeekend(wibInfo.isWeekend);
   };
-  const welcomeModal = new WelcomeModal(locale, () => {
-    maybeShowWeekendWarning();
-  });
+  const welcomeModal = new WelcomeModal(
+    locale,
+    () => {
+      maybeShowWeekendWarning();
+    },
+    {
+      getEnabledRoutes: () => enabledRoutes,
+      onApplyEnabledRoutes: (nextRoutes) => {
+        enabledRoutes = [...nextRoutes];
+        saveEnabledRoutes(enabledRoutes);
+        shell.setEnabledRoutes(enabledRoutes);
+        if (focusedRouteId === null) {
+          mapHandle?.setRouteFilter(getActiveRouteFilter());
+        }
+        requestTick();
+      },
+    },
+  );
 
   const shell = new TrakartaShell({
     locale,
