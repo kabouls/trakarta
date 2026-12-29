@@ -1,4 +1,5 @@
 import maplibregl from 'maplibre-gl';
+import { getCrowdMeta, type CrowdSnapshot, type ServiceAlert } from '../data/live-feed.js';
 import type { BoardsAsset, CorridorsAsset, RouteId, StationsAsset } from '../data/types.js';
 import { RailWebGLLayer } from './rail-webgl-layer.js';
 
@@ -6,6 +7,7 @@ export interface TrakartaMapHandle {
   map: maplibregl.Map;
   railLayer: RailWebGLLayer;
   setRouteFilter: (filter: RouteId | 'ALL') => void;
+  setStationOverlays: (alerts: ServiceAlert[], crowd: CrowdSnapshot) => void;
   flyToStation: (lon: number, lat: number, zoom?: number, hasCallout?: boolean) => void;
   fitBoundsInViewport: (bounds: [[number, number], [number, number]], hasCallout?: boolean) => void;
   centerOnPoint: (lon: number, lat: number, hasCallout?: boolean) => void;
@@ -95,16 +97,17 @@ export async function createTrakartaMap(options: {
     if (st.lat < minLat) minLat = st.lat;
     if (st.lat > maxLat) maxLat = st.lat;
   }
-  const safeLon = 0.14;
-  const safeLat = 0.11;
+  const isPortrait = window.innerHeight > window.innerWidth;
+  const safeLon = isPortrait ? 0.25 : 0.16;
+  const safeLat = isPortrait ? 0.85 : 0.16;
   const lockedBounds: [[number, number], [number, number]] = Number.isFinite(minLon)
     ? [
         [minLon - safeLon, minLat - safeLat],
         [maxLon + safeLon, maxLat + safeLat],
       ]
     : [
-        [105.86, -6.71],
-        [107.44, -5.82],
+        [105.6, -7.2],
+        [107.7, -5.3],
       ];
 
   const map = new maplibregl.Map({
@@ -112,7 +115,7 @@ export async function createTrakartaMap(options: {
     style: buildBasemapStyle(),
     center: [106.845, -6.21],
     zoom: 11.2,
-    minZoom: 9.6,
+    minZoom: isPortrait ? 8.4 : 9.5,
     maxZoom: 18.8,
     maxBounds: lockedBounds,
     pixelRatio,
@@ -250,6 +253,16 @@ export async function createTrakartaMap(options: {
     data: stationsToGeoJson(options.stations),
   });
 
+  // Event-driven overlay sources (updated only when /api/alerts or /api/crowd responds)
+  map.addSource('trakarta-station-crowd', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] },
+  });
+  map.addSource('trakarta-station-alerts', {
+    type: 'geojson',
+    data: { type: 'FeatureCollection', features: [] },
+  });
+
   // Subtle white wash in deep zoom so OpenFreeMap dims smoothly to ~30% visibility behind schematic boards
   map.addLayer({
     id: 'trakarta-deep-dim',
@@ -262,6 +275,22 @@ export async function createTrakartaMap(options: {
 
   // Custom WebGL Layer draws corridors, deep schematic boards, KPB deck & all 85+ trains on GPU
   map.addLayer(railLayer);
+
+  // Subtle color-coded crowd halo behind stations that have >= 3 fresh community reports
+  map.addLayer({
+    id: 'trakarta-station-crowd-halos',
+    type: 'circle',
+    source: 'trakarta-station-crowd',
+    minzoom: 10.5,
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 10.5, 9, 14, 13, 17.35, 16],
+      'circle-color': ['get', 'color'],
+      'circle-opacity': 0.22,
+      'circle-stroke-color': ['get', 'color'],
+      'circle-stroke-width': 2.2,
+      'circle-stroke-opacity': 0.85,
+    },
+  });
 
   // Crisp static station nodes above tracks (in deep zoom, schematic board stations move outside the tracks via TrainLabelsOverlay)
   map.addLayer({
@@ -305,6 +334,40 @@ export async function createTrakartaMap(options: {
     },
     paint: {
       'text-color': '#0f172a',
+    },
+  });
+
+  // Active disruption / delay warning badges on affected stations
+  map.addLayer({
+    id: 'trakarta-station-alert-halos',
+    type: 'circle',
+    source: 'trakarta-station-alerts',
+    minzoom: 9.6,
+    paint: {
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 10, 14, 14],
+      'circle-color': ['case', ['==', ['get', 'severity'], 'DISRUPTION'], '#DC2626', '#F59E0B'],
+      'circle-opacity': 0.2,
+      'circle-stroke-color': ['case', ['==', ['get', 'severity'], 'DISRUPTION'], '#DC2626', '#D97706'],
+      'circle-stroke-width': 2.2,
+    },
+  });
+  map.addLayer({
+    id: 'trakarta-station-alert-badge',
+    type: 'symbol',
+    source: 'trakarta-station-alerts',
+    minzoom: 9.6,
+    layout: {
+      'text-field': '!',
+      'text-font': ['Noto Sans Bold'],
+      'text-size': 11,
+      'text-offset': [0.95, -0.95],
+      'text-allow-overlap': true,
+      'text-ignore-placement': true,
+    },
+    paint: {
+      'text-color': ['case', ['==', ['get', 'severity'], 'DISRUPTION'], '#B91C1C', '#B45309'],
+      'text-halo-color': '#FFFFFF',
+      'text-halo-width': 2.2,
     },
   });
 
@@ -400,6 +463,46 @@ export async function createTrakartaMap(options: {
       activeRouteFilter = filter;
       railLayer.setRouteFilter(filter);
       applyStationLayerFilters(map.getZoom() >= 15.6);
+    },
+    setStationOverlays(alerts: ServiceAlert[], crowd: CrowdSnapshot) {
+      const crowdFeatures: GeoJSON.Feature<GeoJSON.Point>[] = [];
+      for (const st of options.stations.stations) {
+        const entry = crowd.items[`station:${st.id}`];
+        if (entry && entry.confidence === 'SUFFICIENT' && entry.level) {
+          const meta = getCrowdMeta(entry.level);
+          if (meta) {
+            crowdFeatures.push({
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [st.lon, st.lat] },
+              properties: { id: st.id, color: meta.color, count: entry.count },
+            });
+          }
+        }
+      }
+      const crowdSrc = map.getSource('trakarta-station-crowd') as maplibregl.GeoJSONSource | undefined;
+      crowdSrc?.setData({ type: 'FeatureCollection', features: crowdFeatures });
+
+      const alertMap = new Map<string, 'DISRUPTION' | 'DELAY'>();
+      for (const a of alerts) {
+        if (a.status !== 'ACTIVE' || (a.severity !== 'DISRUPTION' && a.severity !== 'DELAY')) continue;
+        for (const stId of a.affectedStations) {
+          if (alertMap.get(stId) !== 'DISRUPTION') {
+            alertMap.set(stId, a.severity);
+          }
+        }
+      }
+      const alertFeatures: GeoJSON.Feature<GeoJSON.Point>[] = [];
+      for (const st of options.stations.stations) {
+        const sev = alertMap.get(st.id);
+        if (!sev) continue;
+        alertFeatures.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [st.lon, st.lat] },
+          properties: { id: st.id, severity: sev },
+        });
+      }
+      const alertSrc = map.getSource('trakarta-station-alerts') as maplibregl.GeoJSONSource | undefined;
+      alertSrc?.setData({ type: 'FeatureCollection', features: alertFeatures });
     },
     flyToStation(lon, lat, zoom = 17.35, hasCallout = true) {
       map.flyTo({

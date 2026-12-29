@@ -15,6 +15,20 @@ import type { LaneRailModel, RailTrainMotionPhase, RouteVerticalModel, StationLa
 import type { JourneyOption, StationDeparture, TrainTimelineStop } from '../schedule/transit-queries.js';
 import { createSquircleIcon, createTransitIcon } from './icons.js';
 import { COMMUNITY_LINKS } from './welcome-modal.js';
+import {
+  formatRelativeTime,
+  getActiveAlertsForRoute,
+  getActiveAlertsForStation,
+  getCrowdForTarget,
+  getCrowdMeta,
+  loadCachedAlerts,
+  loadCachedCrowd,
+  type CrowdSnapshot,
+  type CrowdTargetType,
+  type ServiceAlert,
+} from '../data/live-feed.js';
+import { NotificationCenter } from './notifications.js';
+import { renderCrowdBadge, renderCrowdPrompt } from './crowd-widget.js';
 
 const TRANSIT_STATION_IDS = new Set(['MRI', 'THB', 'DU', 'JAKK', 'KPB', 'JNG']);
 
@@ -39,6 +53,7 @@ export interface ShellCallbacks {
   onClearSelection: () => void;
   onOpenWelcome: () => void;
   onOpenQris: () => void;
+  onCrowdUpdated?: (snapshot: CrowdSnapshot) => void;
 }
 
 export interface DataCounts {
@@ -96,6 +111,9 @@ export class TrakartaShell {
   private stationOpenCounts = new Map<string, number>();
   private recentHistory: RecentHistoryItem[] = [];
   private sheetDragCleanup: (() => void) | null = null;
+  private alerts: ServiceAlert[] = [];
+  private crowdSnapshot: CrowdSnapshot = loadCachedCrowd();
+  private notifCenter: NotificationCenter;
 
   constructor(options: {
     locale: Locale;
@@ -116,6 +134,18 @@ export class TrakartaShell {
     this.kpbPillEl = document.getElementById('kpb-pill')!;
     this.schematicPillEl = document.getElementById('schematic-pill')!;
     this.recentHistory = this.loadRecentHistory();
+    this.alerts = loadCachedAlerts();
+    this.notifCenter = new NotificationCenter(this.locale, {
+      onFocusStation: (stationId) => {
+        const st = this.stations.find((s) => s.id === stationId);
+        if (st) this.callbacks.onSelectStation(st, true);
+      },
+      onFocusRoute: (routeId) => {
+        this.callbacks.onRouteFilterChange(routeId);
+      },
+    });
+    this.notifCenter.setAlerts(this.alerts);
+    document.body.append(this.notifCenter.getPopoverElement());
 
     this.renderStaticChrome();
     window.addEventListener('resize', () => this.syncHeaderPlacement());
@@ -159,18 +189,27 @@ export class TrakartaShell {
     if (!header) return;
     const isMobile = window.innerWidth <= 768;
     const appEl = document.getElementById('app');
+    const notifBtn = this.notifCenter.getTriggerElement();
     if (isMobile && appEl) {
       if (header.parentElement !== appEl) {
         header.classList.add('is-mobile-top');
         appEl.appendChild(header);
       }
-    } else if (header.parentElement !== this.sidebarEl) {
-      header.classList.remove('is-mobile-top');
-      const handle = this.sidebarEl.querySelector('.sheet-handle-btn');
-      if (handle && handle.nextSibling) {
-        this.sidebarEl.insertBefore(header, handle.nextSibling);
-      } else {
-        this.sidebarEl.prepend(header);
+      if (notifBtn.parentElement !== header) {
+        header.appendChild(notifBtn);
+      }
+    } else {
+      if (header.parentElement !== this.sidebarEl) {
+        header.classList.remove('is-mobile-top');
+        const handle = this.sidebarEl.querySelector('.sheet-handle-btn');
+        if (handle && handle.nextSibling) {
+          this.sidebarEl.insertBefore(header, handle.nextSibling);
+        } else {
+          this.sidebarEl.prepend(header);
+        }
+      }
+      if (appEl && notifBtn.parentElement !== appEl) {
+        appEl.appendChild(notifBtn);
       }
     }
   }
@@ -178,7 +217,76 @@ export class TrakartaShell {
   public setLocale(locale: Locale): void {
     this.locale = locale;
     document.documentElement.lang = locale;
+    this.notifCenter.setLocale(locale);
     this.renderStaticChrome();
+  }
+
+  public setAlerts(alerts: ServiceAlert[]): void {
+    this.alerts = alerts;
+    this.notifCenter.setAlerts(alerts);
+  }
+
+  public setCrowdSnapshot(snapshot: CrowdSnapshot): void {
+    this.crowdSnapshot = snapshot;
+  }
+
+  private makeAlertWarningBanner(alerts: ServiceAlert[]): HTMLElement | null {
+    if (alerts.length === 0) return null;
+    const topAlert = alerts[0];
+    const isId = this.locale === 'id';
+    const banner = document.createElement('div');
+    banner.className = `callout-alert-banner is-${topAlert.severity.toLowerCase()}`;
+
+    const head = document.createElement('div');
+    head.className = 'callout-alert-head';
+    const badge = document.createElement('span');
+    badge.className = 'callout-alert-badge';
+    badge.textContent =
+      topAlert.severity === 'DISRUPTION'
+        ? (isId ? '⚠ GANGGUAN DILAPORKAN' : '⚠ DISRUPTION REPORTED')
+        : (isId ? '⚠ INFO KETERLAMBATAN' : '⚠ DELAY / REROUTE');
+    const meta = document.createElement('span');
+    meta.className = 'callout-alert-meta';
+    meta.textContent = `${topAlert.sourceName} · ${formatRelativeTime(topAlert.publishedAt, this.locale)}`;
+    head.append(badge, meta);
+
+    const title = document.createElement('div');
+    title.className = 'callout-alert-title';
+    title.textContent = topAlert.title;
+
+    const foot = document.createElement('div');
+    foot.className = 'callout-alert-foot';
+    const note = document.createElement('span');
+    note.textContent = isId
+      ? 'Simulasi jadwal mungkin berbeda dari kondisi lapangan.'
+      : 'Schedule simulation may differ from live conditions.';
+    const link = document.createElement('a');
+    link.href = topAlert.sourceUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = isId ? 'Sumber ↗' : 'Source ↗';
+    foot.append(note, link);
+
+    banner.append(head, title, foot);
+    return banner;
+  }
+
+  private getOrBuildCrowdPrompt(
+    targetType: CrowdTargetType,
+    targetId: string,
+    prevPrompt: HTMLElement | null,
+    sameTarget: boolean
+  ): HTMLElement | null {
+    if (sameTarget && prevPrompt) return prevPrompt;
+    return renderCrowdPrompt({
+      targetType,
+      targetId,
+      locale: this.locale,
+      onSnapshotUpdated: (snapshot) => {
+        this.crowdSnapshot = snapshot;
+        this.callbacks.onCrowdUpdated?.(snapshot);
+      },
+    });
   }
 
   public setSimMode(enabled: boolean): void {
@@ -243,6 +351,12 @@ export class TrakartaShell {
   ): void {
     const str = t(this.locale);
     const color = ROUTE_COLORS[train.routeId];
+    const sameTrain = this.calloutEl.dataset.trainId === train.tripId;
+    const prevPrompt = sameTrain ? this.calloutEl.querySelector<HTMLElement>('.crowd-prompt-box') : null;
+    delete this.calloutEl.dataset.stationId;
+    delete this.calloutEl.dataset.routeId;
+    delete this.calloutEl.dataset.laneKey;
+    this.calloutEl.dataset.trainId = train.tripId;
     this.recordRecentHistory({
       kind: 'train',
       key: `tr:${train.tripId}`,
@@ -297,6 +411,22 @@ export class TrakartaShell {
 
     this.calloutEl.append(headerRow, statusRow);
 
+    const trainCrowd = renderCrowdBadge(
+      getCrowdForTarget(this.crowdSnapshot, 'train', train.tripId),
+      this.locale
+    );
+    if (trainCrowd) {
+      const wrap = document.createElement('div');
+      wrap.className = 'callout-crowd-row';
+      wrap.append(trainCrowd);
+      this.calloutEl.append(wrap);
+    }
+
+    const trainAlertBanner = this.makeAlertWarningBanner(
+      getActiveAlertsForRoute(this.alerts, train.routeId)
+    );
+    if (trainAlertBanner) this.calloutEl.append(trainAlertBanner);
+
     if (timeline.length > 0) {
       const tlHead = document.createElement('div');
       tlHead.className = 'callout-section-head';
@@ -329,6 +459,8 @@ export class TrakartaShell {
         });
       }
     }
+    const trainPrompt = this.getOrBuildCrowdPrompt('train', train.tripId, prevPrompt, sameTrain);
+    if (trainPrompt) this.calloutEl.append(trainPrompt);
     this.calloutEl.append(this.makeDonateFooter());
   }
 
@@ -449,6 +581,10 @@ export class TrakartaShell {
     const sameStation = this.calloutEl.dataset.stationId === station.id;
     const prevCalloutScroll = sameStation ? this.calloutEl.scrollTop : 0;
     const prevFactBanner = sameStation ? this.calloutEl.querySelector<HTMLElement>('.station-fact-banner') : null;
+    const prevCrowdPrompt = sameStation ? this.calloutEl.querySelector<HTMLElement>('.crowd-prompt-box') : null;
+    delete this.calloutEl.dataset.trainId;
+    delete this.calloutEl.dataset.routeId;
+    delete this.calloutEl.dataset.laneKey;
     this.calloutEl.dataset.stationId = station.id;
     const primaryRoute = station.routes[0] || 'BOGOR';
     if (!sameStation) {
@@ -542,7 +678,22 @@ export class TrakartaShell {
       });
     }
 
-    this.calloutEl.append(headerRow, dotsRow, factBanner);
+    this.calloutEl.append(headerRow, dotsRow);
+    const stCrowdBadge = renderCrowdBadge(
+      getCrowdForTarget(this.crowdSnapshot, 'station', station.id),
+      this.locale
+    );
+    if (stCrowdBadge) {
+      const crowdRow = document.createElement('div');
+      crowdRow.className = 'callout-crowd-row';
+      crowdRow.append(stCrowdBadge);
+      this.calloutEl.append(crowdRow);
+    }
+    const stAlertBanner = this.makeAlertWarningBanner(
+      getActiveAlertsForStation(this.alerts, station.id, station.routes)
+    );
+    if (stAlertBanner) this.calloutEl.append(stAlertBanner);
+    this.calloutEl.append(factBanner);
 
     const hasLanes = laneRails.length > 0 || Boolean(board && board.lanes.length > 0);
     if (!hasLanes) this.stationCalloutTab = 'departures';
@@ -648,6 +799,18 @@ export class TrakartaShell {
           }
 
           const railEl = this.buildRailDiagramElement(item.rail, item.color, !item.isActive || item.candidate);
+          const laneKey = item.boardCode && item.laneId ? `${item.boardCode}:${item.laneId}` : null;
+          const laneCrowdSummary = laneKey ? getCrowdForTarget(this.crowdSnapshot, 'lane', laneKey) : null;
+          if (laneCrowdSummary && laneCrowdSummary.confidence === 'SUFFICIENT' && laneCrowdSummary.level) {
+            const meta = getCrowdMeta(laneCrowdSummary.level);
+            if (meta) {
+              card.style.boxShadow = `inset 0 -3px 0 0 ${meta.color}`;
+            }
+          }
+          const laneCrowdPill = renderCrowdBadge(laneCrowdSummary, this.locale, true);
+          if (laneCrowdPill) {
+            textStack.append(laneCrowdPill);
+          }
           card.append(cardTop, railEl);
           lanesWrap.append(card);
         }
@@ -668,17 +831,22 @@ export class TrakartaShell {
         }
         this.calloutEl.append(laneGrid);
       }
+      const stPrompt = this.getOrBuildCrowdPrompt('station', station.id, prevCrowdPrompt, sameStation);
+      if (stPrompt) this.calloutEl.append(stPrompt);
       this.calloutEl.append(this.makeDonateFooter());
       this.calloutEl.scrollTop = prevCalloutScroll;
       return;
     }
 
     // Departures tab
+    const stPromptDep = this.getOrBuildCrowdPrompt('station', station.id, prevCrowdPrompt, sameStation);
     if (departures.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'callout-rail-empty';
       empty.textContent = str.noDepartures;
-      this.calloutEl.append(empty, this.makeDonateFooter());
+      this.calloutEl.append(empty);
+      if (stPromptDep) this.calloutEl.append(stPromptDep);
+      this.calloutEl.append(this.makeDonateFooter());
       return;
     }
 
@@ -687,7 +855,9 @@ export class TrakartaShell {
     for (const dep of departures) {
       list.append(this.createDepartureRow(dep));
     }
-    this.calloutEl.append(list, this.makeDonateFooter());
+    this.calloutEl.append(list);
+    if (stPromptDep) this.calloutEl.append(stPromptDep);
+    this.calloutEl.append(this.makeDonateFooter());
     // Preserve exact unified scroll position across live schedule refreshes (never jumps back to top!)
     this.calloutEl.scrollTop = prevCalloutScroll;
   }
@@ -743,6 +913,12 @@ export class TrakartaShell {
       platEl.textContent = platLabel;
       metaPills.append(platEl);
     }
+    const depCrowdPill = renderCrowdBadge(
+      getCrowdForTarget(this.crowdSnapshot, 'train', dep.tripId),
+      this.locale,
+      true
+    );
+    if (depCrowdPill) metaPills.append(depCrowdPill);
     depTextCol.append(metaPills);
 
     left.append(createSquircleIcon('train', ROUTE_COLORS[dep.routeId], 'sm'), depTextCol);
@@ -770,6 +946,13 @@ export class TrakartaShell {
     approachingDepartures: StationDeparture[] = [],
   ): void {
     const str = t(this.locale);
+    const laneKey = `${board.code}:${lane.id}`;
+    const sameLane = this.calloutEl.dataset.laneKey === laneKey;
+    const prevPrompt = sameLane ? this.calloutEl.querySelector<HTMLElement>('.crowd-prompt-box') : null;
+    delete this.calloutEl.dataset.stationId;
+    delete this.calloutEl.dataset.trainId;
+    delete this.calloutEl.dataset.routeId;
+    this.calloutEl.dataset.laneKey = laneKey;
     this.recordRecentHistory({
       kind: 'lane',
       key: `ln:${board.code}:${lane.id}`,
@@ -834,6 +1017,22 @@ export class TrakartaShell {
 
     this.calloutEl.append(top, navRow, sub);
 
+    const laneCrowdBadge = renderCrowdBadge(
+      getCrowdForTarget(this.crowdSnapshot, 'lane', laneKey),
+      this.locale
+    );
+    if (laneCrowdBadge) {
+      const crowdRow = document.createElement('div');
+      crowdRow.className = 'callout-crowd-row';
+      crowdRow.append(laneCrowdBadge);
+      this.calloutEl.append(crowdRow);
+    }
+
+    const laneAlertBanner = this.makeAlertWarningBanner(
+      getActiveAlertsForStation(this.alerts, board.code, [lane.routeId])
+    );
+    if (laneAlertBanner) this.calloutEl.append(laneAlertBanner);
+
     if (rail) {
       this.calloutEl.append(this.buildRailDiagramElement(rail, lane.color, !isActive || lane.candidate));
     }
@@ -846,6 +1045,8 @@ export class TrakartaShell {
       }
       this.calloutEl.append(list);
     }
+    const lanePrompt = this.getOrBuildCrowdPrompt('lane', laneKey, prevPrompt, sameLane);
+    if (lanePrompt) this.calloutEl.append(lanePrompt);
     this.calloutEl.append(this.makeDonateFooter());
   }
 
@@ -915,6 +1116,15 @@ export class TrakartaShell {
     headerText.append(title, metaLine);
     headerMain.append(createSquircleIcon('track', model.color, 'lg'), headerText);
     headerRow.append(headerMain, this.makeCloseButton(str.close));
+
+    const routeAlertBanner = this.makeAlertWarningBanner(
+      getActiveAlertsForRoute(this.alerts, model.routeId)
+    );
+    if (routeAlertBanner) {
+      this.calloutEl.append(headerRow, routeAlertBanner);
+    } else {
+      this.calloutEl.append(headerRow);
+    }
 
     // Compact direction filter bar (All | ↓ End | ↑ Start)
     const dirTabs = document.createElement('div');

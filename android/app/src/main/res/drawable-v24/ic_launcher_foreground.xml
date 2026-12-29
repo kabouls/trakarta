@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- White T emblem centered in 66dp adaptive safe zone -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M31,32 h46 a4.5,4.5 0 0 1 0,9 h-46 a4.5,4.5 0 0 1 0,-9 z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M49.5,32 h9 a0,0 0 0 1 0,0 v32.5 a4.5,4.5 0 0 1 -9,0 v-32.5 z" />
+    <!-- 5 Jabodetabek KRL corridor color bars -->
+    <path android:fillColor="#D7263D" android:pathData="M29,74 h8.5 a1.75,1.75 0 0 1 0,3.5 h-8.5 a1.75,1.75 0 0 1 0,-3.5 z" />
+    <path android:fillColor="#1C6FD4" android:pathData="M39.5,74 h8.5 a1.75,1.75 0 0 1 0,3.5 h-8.5 a1.75,1.75 0 0 1 0,-3.5 z" />
+    <path android:fillColor="#178A4B" android:pathData="M50,74 h8.5 a1.75,1.75 0 0 1 0,3.5 h-8.5 a1.75,1.75 0 0 1 0,-3.5 z" />
+    <path android:fillColor="#A85A00" android:pathData="M60.5,74 h8.5 a1.75,1.75 0 0 1 0,3.5 h-8.5 a1.75,1.75 0 0 1 0,-3.5 z" />
+    <path android:fillColor="#B02E86" android:pathData="M71,74 h8.5 a1.75,1.75 0 0 1 0,3.5 h-8.5 a1.75,1.75 0 0 1 0,-3.5 z" />
+</vector>

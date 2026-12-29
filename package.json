@@ -9,12 +9,17 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "data:build": "node scripts/build-data.mjs"
+    "data:build": "node scripts/build-data.mjs",
+    "android:sync": "npm run build && npx cap sync android",
+    "android:open": "npx cap open android"
   },
   "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
     "maplibre-gl": "^4.7.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
     "@types/geojson": "^7946.0.14",
     "@types/node": "^20.14.0",
     "typescript": "^5.5.0",

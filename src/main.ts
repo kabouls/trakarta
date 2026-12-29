@@ -2,6 +2,14 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 
 import { loadAllData } from './data/assets.js';
+import {
+  fetchAlerts,
+  fetchCrowdSummary,
+  loadCachedAlerts,
+  loadCachedCrowd,
+  type CrowdSnapshot,
+  type ServiceAlert,
+} from './data/live-feed.js';
 import type { Locale, RouteId, SimulationFrame } from './data/types.js';
 import { DEFAULT_LOCALE } from './lib/i18n.js';
 import { createTrakartaMap } from './map/map.js';
@@ -311,6 +319,33 @@ async function bootstrap(): Promise<void> {
     requestTick();
   };
 
+  let latestAlerts: ServiceAlert[] = loadCachedAlerts();
+  let latestCrowd: CrowdSnapshot = loadCachedCrowd();
+
+  const refreshOpenSelection = () => {
+    if (selectedTrainTripId) openTrainById(selectedTrainTripId, false, false);
+    else if (selectedStationId) openStationById(selectedStationId, false);
+    else if (selectedBoardCode && selectedLaneId) openBoardLane(selectedBoardCode, selectedLaneId);
+    else if (selectedRouteDetailsId) openRouteDetails(selectedRouteDetailsId);
+  };
+
+  const syncLiveFeed = async () => {
+    try {
+      const [alerts, crowd] = await Promise.all([
+        fetchAlerts().catch(() => latestAlerts),
+        fetchCrowdSummary().catch(() => latestCrowd),
+      ]);
+      latestAlerts = alerts;
+      latestCrowd = crowd;
+      shell.setAlerts(alerts);
+      shell.setCrowdSnapshot(crowd);
+      mapHandle?.setStationOverlays(alerts, crowd);
+      refreshOpenSelection();
+    } catch {
+      // Offline-safe: retain cached state
+    }
+  };
+
   const welcomeModal = new WelcomeModal(locale);
 
   const shell = new TrakartaShell({
@@ -406,6 +441,11 @@ async function bootstrap(): Promise<void> {
       },
       onOpenQris() {
         welcomeModal.openQris();
+      },
+      onCrowdUpdated(snapshot) {
+        latestCrowd = snapshot;
+        mapHandle?.setStationOverlays(latestAlerts, latestCrowd);
+        refreshOpenSelection();
       },
     },
   });
@@ -733,6 +773,13 @@ async function bootstrap(): Promise<void> {
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
+
+  // Hydrate live alerts & crowd overlays immediately + refresh every 60s
+  mapHandle?.setStationOverlays(latestAlerts, latestCrowd);
+  void syncLiveFeed();
+  window.setInterval(() => {
+    if (!document.hidden) void syncLiveFeed();
+  }, 60_000);
 }
 
 bootstrap().catch((err) => {

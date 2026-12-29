@@ -17,3 +17,13 @@ supabase.backup-*/
 .env.local
 .env.*.local
 **/start-secrets/
+
+# Android local SDK & build outputs
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+*.apk
+*.aab
+*.keystore
+*.jks
