@@ -5,7 +5,7 @@ export const DEFAULT_LOCALE: Locale = 'id';
 const STRINGS = {
   id: {
     appTitle: 'Trakarta',
-    searchPlaceholder: 'Cari stasiun atau KA...',
+    searchPlaceholder: 'Cari stasiun, lintas, atau KA...',
     allRoutes: 'Semua',
     tabOverview: 'Overview',
     tabJourney: 'Perjalanan',
@@ -78,7 +78,7 @@ const STRINGS = {
   },
   en: {
     appTitle: 'Trakarta',
-    searchPlaceholder: 'Search station or train...',
+    searchPlaceholder: 'Search station, line, or train...',
     allRoutes: 'All',
     tabOverview: 'Overview',
     tabJourney: 'Journey',

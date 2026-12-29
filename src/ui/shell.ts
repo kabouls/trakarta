@@ -2523,15 +2523,44 @@ export class TrakartaShell {
     }
 
     const isId = this.locale === 'id';
+    const str = t(this.locale);
     interface SearchSuggestion {
-      kind: 'station' | 'train';
+      kind: 'station' | 'train' | 'route';
       tag: string;
       title: string;
       sub: string;
       color: string;
       station?: StationInfo;
       train?: ActiveTrainMeta;
+      routeId?: RouteId;
     }
+
+    const ROUTE_ALIASES: Record<RouteId, readonly string[]> = {
+      BOGOR: ['bogor', 'commuter line bogor', 'krl bogor', 'lin bogor', 'nambo', 'merah', 'red line'],
+      CIKARANG: ['cikarang', 'commuter line cikarang', 'krl cikarang', 'lin cikarang', 'loop', 'lingkar', 'biru', 'blue line'],
+      RANGKASBITUNG: ['rangkasbitung', 'rangkas', 'commuter line rangkasbitung', 'krl rangkas', 'serpong', 'hijau', 'green line'],
+      TANGERANG: ['tangerang', 'commuter line tangerang', 'krl tangerang', 'coklat', 'brown line'],
+      TANJUNGPRIUK: ['tanjung priok', 'tanjungpriuk', 'priok', 'commuter line tanjung priok', 'krl priok', 'pink', 'magenta'],
+      BASOETTA: ['basoetta', 'ka bandara', 'bandara', 'airport', 'airport rail', 'soekarno hatta', 'soetta', 'railink'],
+      MRT_NS: ['mrt', 'mrt jakarta', 'ratangga', 'north south', 'utara selatan', 'lin utara selatan'],
+      LRT_CB: ['lrt cibubur', 'cibubur', 'lrt jabodebek', 'lin cibubur'],
+      LRT_BK: ['lrt bekasi', 'lrt jabodebek', 'lin bekasi'],
+      LRT_JKT: ['lrt jakarta', 'lrtj', 'lin pegangsaan', 'kelapa gading'],
+    };
+
+    const scoreRoute = (r: RouteId): number => {
+      const nameL = str.routes[r].toLowerCase();
+      const idL = r.toLowerCase();
+      const aliases = ROUTE_ALIASES[r];
+      if (nameL === q || idL === q || aliases.some((a) => a === q)) return 98;
+      if (nameL.startsWith(q) || aliases.some((a) => a.startsWith(q))) return 88;
+      if (nameL.includes(q) || aliases.some((a) => a.includes(q))) return 70;
+      return 0;
+    };
+
+    const rankedRoutes = ROUTE_ORDER.map((r) => ({ r, score: scoreRoute(r) }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score);
 
     const scoreStation = (st: StationInfo): number => {
       const idL = st.id.toLowerCase();
@@ -2571,13 +2600,33 @@ export class TrakartaShell {
 
     const picks: SearchSuggestion[] = [];
     const usedIds = new Set<string>();
+    const makeRouteSuggestion = (r: RouteId, tag: string): SearchSuggestion => {
+      const mode = getRouteMode(r);
+      const cnt = this.latestRouteCounts[r] ?? 0;
+      return {
+        kind: 'route',
+        tag,
+        title: str.routes[r],
+        sub: `${mode} · ${cnt} ${isId ? 'kereta aktif' : 'active trains'}`,
+        color: ROUTE_COLORS[r],
+        routeId: r,
+      };
+    };
 
-    // Slot 1: Closest direct match with keyword (no chip tag — cleanest primary match)
+    // Slot 1: Closest direct match across routes, trains, and stations
+    const topRoute = rankedRoutes[0];
     const topStation = rankedStations[0];
     const topTrain = rankedTrains[0];
     let anchorStation: StationInfo | null = topStation?.st ?? null;
 
-    if (topTrain && (!topStation || topTrain.score > topStation.score)) {
+    if (
+      topRoute &&
+      (!topStation || topRoute.score >= topStation.score) &&
+      (!topTrain || topRoute.score >= topTrain.score)
+    ) {
+      picks.push(makeRouteSuggestion(topRoute.r, ''));
+      usedIds.add(`rt:${topRoute.r}`);
+    } else if (topTrain && (!topStation || topTrain.score > topStation.score)) {
       const tr = topTrain.tr;
       picks.push({
         kind: 'train',
@@ -2595,7 +2644,29 @@ export class TrakartaShell {
         kind: 'station',
         tag: '',
         title: `${st.name} (${st.id})`,
-        sub: st.routes.map((r) => t(this.locale).routes[r]).join(' · '),
+        sub: st.routes.map((r) => str.routes[r]).join(' · '),
+        color: ROUTE_COLORS[st.routes[0] || 'BOGOR'],
+        station: st,
+      });
+      usedIds.add(`st:${st.id}`);
+    }
+
+    // Include additional matching routes (e.g. searching "lrt" shows all 3 LRT lines, or searching "bogor" shows Bogor line + Bogor station)
+    for (const cand of rankedRoutes) {
+      if (picks.length >= 4) break;
+      if (usedIds.has(`rt:${cand.r}`)) continue;
+      picks.push(makeRouteSuggestion(cand.r, isId ? 'Lintas' : 'Rail line'));
+      usedIds.add(`rt:${cand.r}`);
+    }
+
+    // Also include top matched station if Slot 1 was a route
+    if (topStation && !usedIds.has(`st:${topStation.st.id}`) && picks.length < 4) {
+      const st = topStation.st;
+      picks.push({
+        kind: 'station',
+        tag: isId ? 'Stasiun' : 'Station',
+        title: `${st.name} (${st.id})`,
+        sub: st.routes.map((r) => str.routes[r]).join(' · '),
         color: ROUTE_COLORS[st.routes[0] || 'BOGOR'],
         station: st,
       });
@@ -2603,7 +2674,7 @@ export class TrakartaShell {
     }
 
     // Slot 2: Likely result based on keyword (active train heading to / arriving at matched station, or next station)
-    if (anchorStation) {
+    if (anchorStation && picks.length < 4) {
       const approachingTrain = this.latestTrains.find(
         (tr) =>
           !usedIds.has(`tr:${tr.tripId}`) &&
@@ -2694,7 +2765,7 @@ export class TrakartaShell {
       return;
     }
 
-    for (let idx = 0; idx < Math.min(3, picks.length); idx++) {
+    for (let idx = 0; idx < Math.min(4, picks.length); idx++) {
       const item = picks[idx];
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -2705,7 +2776,8 @@ export class TrakartaShell {
       const rowMain = document.createElement('div');
       rowMain.className = 'search-result-row';
 
-      const iconBadge = createSquircleIcon(item.kind === 'train' ? 'train' : 'station', item.color, 'md');
+      const iconKind = item.kind === 'train' ? 'train' : item.kind === 'route' ? 'track' : 'station';
+      const iconBadge = createSquircleIcon(iconKind, item.color, 'md');
       const textCol = document.createElement('div');
       textCol.className = 'search-result-text';
 
@@ -2742,6 +2814,9 @@ export class TrakartaShell {
         } else if (item.kind === 'train' && item.train) {
           if (this.searchInputEl) this.searchInputEl.value = item.train.trainNumber;
           this.callbacks.onSelectTrain(item.train);
+        } else if (item.kind === 'route' && item.routeId) {
+          if (this.searchInputEl) this.searchInputEl.value = item.title;
+          this.callbacks.onRouteFilterChange(item.routeId);
         }
       });
       el.append(btn);
