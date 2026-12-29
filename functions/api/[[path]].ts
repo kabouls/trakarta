@@ -26,6 +26,7 @@ interface Env {
   DB: D1DatabaseLike;
   ADMIN_TOKEN?: string;
   HASH_SALT?: string;
+  TURNSTILE_SECRET_KEY?: string;
 }
 
 interface PagesContext {
@@ -398,7 +399,29 @@ export async function onRequest(context: PagesContext): Promise<Response> {
         targetType?: string;
         targetId?: string;
         level?: number;
+        turnstileToken?: string;
       };
+
+      // Optional Cloudflare Turnstile server-side verification (auto-activates when TURNSTILE_SECRET_KEY is set)
+      if (env.TURNSTILE_SECRET_KEY) {
+        const token = (body.turnstileToken ?? '').trim();
+        if (!token) {
+          return jsonResponse(request, { error: 'Verifikasi anti-bot diperlukan.' }, 403);
+        }
+        const form = new URLSearchParams();
+        form.set('secret', env.TURNSTILE_SECRET_KEY);
+        form.set('response', token);
+        const ip = request.headers.get('CF-Connecting-IP');
+        if (ip) form.set('remoteip', ip);
+        const verifyRes = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+          method: 'POST',
+          body: form,
+        });
+        const verifyData = (await verifyRes.json()) as { success?: boolean };
+        if (!verifyData.success) {
+          return jsonResponse(request, { error: 'Verifikasi anti-bot gagal. Coba lagi.' }, 403);
+        }
+      }
 
       const targetType = body.targetType ?? '';
       const targetId = (body.targetId ?? '').trim().slice(0, 64);

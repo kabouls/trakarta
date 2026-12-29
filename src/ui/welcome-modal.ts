@@ -10,10 +10,10 @@ export const INTRO_RESET_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
  * whenever ready.
  */
 export const COMMUNITY_LINKS = {
-  /** Thread / Discord URL for general feedback & bug reports (set your real link here later) */
-  feedbackUrl: 'https://discord.com/',
-  /** Thread / Discord URL for helping with official API/data access (set your real link here later) */
-  officialDataUrl: 'https://discord.com/',
+  /** Thread / Discord URL for general feedback & bug reports */
+  feedbackUrl: 'https://www.threads.com/@iputra07',
+  /** Thread / Discord URL for helping with official API/data access */
+  officialDataUrl: 'https://www.threads.com/@iputra07',
   /** Public GitHub repository */
   githubUrl: 'https://github.com/kabouls/trakarta',
   /** Relative path to your QRIS QR code image placed in `public/qris.png` */
@@ -358,8 +358,8 @@ export class WelcomeModal {
     const desc = document.createElement('p');
     desc.className = 'welcome-lead';
     desc.textContent = isId
-      ? 'Trakarta gratis dan bebas iklan. Dukungan sukarela membantu biaya pengembangan dan operasional.'
-      : 'Trakarta is free and ad-free. Voluntary support helps cover development and hosting costs.';
+      ? 'Trakarta gratis dan bebas iklan. Dukungan sukarela membantu biaya pengembangan dan operasional. (Nama merchant QRIS tertera DECENT APP - SOFTWARE — proyek pengembang yang sama.)'
+      : 'Trakarta is free and ad-free. Voluntary support helps cover development and hosting costs. (QRIS merchant name appears as DECENT APP - SOFTWARE — same developer.)';
 
     const qrBox = document.createElement('div');
     qrBox.className = 'welcome-qris-box';
