@@ -292,6 +292,16 @@ const CURATED_STATION_FACTS: Record<string, LocalizedFact[]> = {
       en: 'Located right beside Jakarta International Velodrome, linking Phase 1A and Phase 1B.',
     },
   ],
+  BST: [
+    {
+      id: 'Terhubung langsung dengan Skytrain (Kalayang) gratis menuju Terminal 1, 2, dan 3 Bandara Soekarno-Hatta.',
+      en: 'Directly connected to the free Skytrain (Kalayang) serving Soekarno-Hatta Terminals 1, 2, and 3.',
+    },
+    {
+      id: 'Commuter Line Basoetta menggunakan rangkaian 6 kereta ekspres EA203 buatan PT INKA & Bombardier.',
+      en: 'Commuter Line Basoetta operates 6-car EA203 airport-express trainsets built by PT INKA & Bombardier.',
+    },
+  ],
 };
 
 /** General LRT Jabodebek facts. */

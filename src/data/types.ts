@@ -6,6 +6,7 @@ export type RouteId =
   | 'RANGKASBITUNG'
   | 'TANGERANG'
   | 'TANJUNGPRIUK'
+  | 'BASOETTA'
   | 'MRT_NS'
   | 'LRT_CB'
   | 'LRT_BK'
@@ -50,6 +51,7 @@ export const ROUTE_ORDER: readonly RouteId[] = [
   'RANGKASBITUNG',
   'TANGERANG',
   'TANJUNGPRIUK',
+  'BASOETTA',
   'MRT_NS',
   'LRT_CB',
   'LRT_BK',
@@ -62,6 +64,7 @@ export const ROUTE_COLORS: Record<RouteId, string> = {
   RANGKASBITUNG: '#178A4B',
   TANGERANG: '#A85A00',
   TANJUNGPRIUK: '#B02E86',
+  BASOETTA: '#3730A3',
   MRT_NS: '#18181B',
   LRT_CB: '#0284C7',
   LRT_BK: '#0D9488',
@@ -74,6 +77,7 @@ export const ROUTE_RGB: Record<RouteId, [number, number, number]> = {
   RANGKASBITUNG: [0x17 / 255, 0x8a / 255, 0x4b / 255],
   TANGERANG: [0xa8 / 255, 0x5a / 255, 0x00 / 255],
   TANJUNGPRIUK: [0xb0 / 255, 0x2e / 255, 0x86 / 255],
+  BASOETTA: [0x37 / 255, 0x30 / 255, 0xa3 / 255],
   MRT_NS: [0x18 / 255, 0x18 / 255, 0x1b / 255],
   LRT_CB: [0x02 / 255, 0x84 / 255, 0xc7 / 255],
   LRT_BK: [0x0d / 255, 0x94 / 255, 0x88 / 255],

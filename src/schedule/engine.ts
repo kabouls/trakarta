@@ -28,10 +28,11 @@ const ROUTE_INDEX: Record<RouteId, number> = {
   RANGKASBITUNG: 2,
   TANGERANG: 3,
   TANJUNGPRIUK: 4,
-  MRT_NS: 5,
-  LRT_CB: 6,
-  LRT_BK: 7,
-  LRT_JKT: 8,
+  BASOETTA: 5,
+  MRT_NS: 6,
+  LRT_CB: 7,
+  LRT_BK: 8,
+  LRT_JKT: 9,
 };
 
 interface StationProjection {
@@ -593,6 +594,7 @@ export class ScheduleEngine {
       RANGKASBITUNG: 0,
       TANGERANG: 0,
       TANJUNGPRIUK: 0,
+      BASOETTA: 0,
       MRT_NS: 0,
       LRT_CB: 0,
       LRT_BK: 0,
@@ -636,7 +638,7 @@ export class ScheduleEngine {
       const carCount =
         trip.r === 'LRT_JKT'
           ? 2
-          : trip.r === 'MRT_NS' || trip.r === 'LRT_CB' || trip.r === 'LRT_BK'
+          : trip.r === 'MRT_NS' || trip.r === 'LRT_CB' || trip.r === 'LRT_BK' || trip.r === 'BASOETTA'
             ? 6
             : trip.r === 'TANJUNGPRIUK' || trip.r === 'TANGERANG'
               ? 8

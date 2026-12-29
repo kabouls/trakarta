@@ -48,7 +48,7 @@ describe('Trakarta v2 static data & PWA assets', () => {
     }
   });
 
-  it('contains 94 KRL + 13 MRT + 29 LRT stations, and 7 schematic boards with non-overlapping labelPlacement', () => {
+  it('contains 95 KRL (incl. Basoetta) + 13 MRT + 29 LRT stations, and 7 schematic boards with non-overlapping labelPlacement', () => {
     const krlStations = stations.stations.filter(
       (s) => !s.routes.some((r) => r === 'MRT_NS' || r === 'LRT_CB' || r === 'LRT_BK' || r === 'LRT_JKT'),
     );
@@ -56,10 +56,10 @@ describe('Trakarta v2 static data & PWA assets', () => {
     const lrtStations = stations.stations.filter((s) =>
       s.routes.some((r) => r === 'LRT_CB' || r === 'LRT_BK' || r === 'LRT_JKT'),
     );
-    expect(krlStations.length).toBe(94);
+    expect(krlStations.length).toBe(95);
     expect(mrtStations.length).toBe(13);
     expect(lrtStations.length).toBe(29);
-    expect(stations.stations.length).toBe(136);
+    expect(stations.stations.length).toBe(137);
     expect(boards.boards.length).toBe(7);
     const codes = boards.boards.map((b) => b.code).sort();
     expect(codes).toEqual(['CTA', 'DU', 'JAKK', 'JNG', 'KPB', 'MRI', 'THB']);

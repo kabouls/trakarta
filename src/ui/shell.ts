@@ -50,7 +50,7 @@ const MODE_PLUS_SVG = `<svg class="mode-toggle-svg" width="11" height="11" viewB
 const MODE_MINUS_SVG = `<svg class="mode-toggle-svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
 
 const MODE_MAJOR_STATION_IDS: Record<TransitMode, readonly string[]> = {
-  KRL: ['MRI', 'THB', 'DU', 'JAKK', 'CTA', 'JNG', 'KPB'],
+  KRL: ['MRI', 'THB', 'DU', 'JAKK', 'CTA', 'JNG', 'KPB', 'BST'],
   MRT: ['MRT_DKA', 'MRT_BHI', 'MRT_BLM', 'MRT_LBB'],
   LRT: ['LRT_DKA', 'LRT_CWG', 'LRT_CKK', 'LRT_HLM', 'LRJ_VLD', 'LRJ_MRI'],
 };

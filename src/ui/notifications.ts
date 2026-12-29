@@ -12,6 +12,7 @@ const ROUTE_SHORT_LABELS: Record<RouteId, string> = {
   RANGKASBITUNG: 'RKB',
   TANGERANG: 'TNG',
   TANJUNGPRIUK: 'TJP',
+  BASOETTA: 'BST',
   MRT_NS: 'MRT',
   LRT_CB: 'CB',
   LRT_BK: 'BK',
