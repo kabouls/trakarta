@@ -9,13 +9,13 @@ import {
 } from '../data/types.js';
 
 export const RAIL_MAX_NODES = 4;
-export const RAIL_TARGET_PCT = 86;
-export const RAIL_NODE_GAP_PCT = 24;
+export const RAIL_TARGET_PCT = 92;
+export const RAIL_NODE_GAP_PCT = 28;
 export const RAIL_AT_TARGET_ETA_SEC = 30;
 /** Seconds after departure during which a departing train visibly glides off the right edge before removal */
 export const RAIL_DEPART_EXIT_SEC = 28;
-/** Compact collision gap (22%) with vertical staggering for narrow ETA/status chips ("11 mnt", "Di stasiun") */
-export const RAIL_STAGGER_GAP_PCT = 22;
+/** Compact collision gap (24%) with vertical staggering for narrow ETA/status chips ("11 mnt", "Di stasiun") */
+export const RAIL_STAGGER_GAP_PCT = 24;
 
 export interface RailStopNode {
   stationId: string;

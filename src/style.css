@@ -1027,8 +1027,8 @@ select:focus-visible {
 }
 .callout-rail-line {
   position: absolute;
-  left: 10%;
-  right: 10%;
+  left: 12px;
+  right: 12px;
   top: 14px;
   height: 3.5px;
   border-radius: 999px;
@@ -1047,11 +1047,38 @@ select:focus-visible {
   position: absolute;
   top: 8.5px;
   transform: translateX(-50%);
-  width: 24%;
+  width: 26%;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 5px;
+}
+.callout-rail-stop.is-first {
+  left: 0 !important;
+  transform: none;
+  width: 28%;
+  align-items: flex-start;
+}
+.callout-rail-stop.is-first .callout-rail-dot {
+  margin-left: 6px;
+}
+.callout-rail-stop.is-first .callout-rail-stop-label {
+  text-align: left;
+  padding: 0;
+}
+.callout-rail-stop.is-target {
+  left: auto !important;
+  right: 0;
+  transform: none;
+  width: 28%;
+  align-items: flex-end;
+}
+.callout-rail-stop.is-target .callout-rail-dot {
+  margin-right: 6px;
+}
+.callout-rail-stop.is-target .callout-rail-stop-label {
+  text-align: right;
+  padding: 0;
 }
 .callout-rail-dot {
   width: 12px;
@@ -1120,8 +1147,23 @@ select:focus-visible {
   filter: brightness(1.06);
   transform: translateX(-50%) translateY(-1px);
 }
+.callout-rail-train.is-align-left {
+  left: 0 !important;
+  transform: none;
+}
+.callout-rail-train.is-align-left:hover {
+  transform: translateY(-1px);
+}
+.callout-rail-train.is-align-right {
+  left: auto !important;
+  right: 0;
+  transform: none;
+}
+.callout-rail-train.is-align-right:hover {
+  transform: translateY(-1px);
+}
 .callout-rail-train.is-outside {
-  left: 2px;
+  left: 0;
   transform: none;
   background: rgba(255, 255, 255, 0.95);
   color: var(--accent, #2563eb);

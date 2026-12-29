@@ -482,9 +482,10 @@ export class TrakartaShell {
     line.className = 'callout-rail-line';
     track.append(line);
 
-    for (const node of rail.nodes) {
+    rail.nodes.forEach((node, idx) => {
+      const isFirst = idx === 0 && !node.isTarget;
       const stopEl = document.createElement('div');
-      stopEl.className = `callout-rail-stop${node.isTarget ? ' is-target' : ''}`;
+      stopEl.className = `callout-rail-stop${node.isTarget ? ' is-target' : ''}${isFirst ? ' is-first' : ''}`;
       stopEl.style.left = `${node.positionPct}%`;
       const dotEl = document.createElement('span');
       const isTransit = TRANSIT_STATION_IDS.has(node.stationId);
@@ -495,19 +496,23 @@ export class TrakartaShell {
       lblEl.textContent = node.label;
       stopEl.append(dotEl, lblEl);
       track.append(stopEl);
-    }
+    });
 
     for (const tr of rail.trains) {
+      const alignRight = !tr.isOutsideWindow && !tr.isDeparting && (tr.atTarget || tr.positionPct >= 82);
+      const alignLeft = !tr.isOutsideWindow && !tr.isDeparting && !alignRight && tr.positionPct <= 18;
       const badge = document.createElement('button');
       badge.type = 'button';
       badge.className =
         `callout-rail-train${tr.staggerRow === 1 ? ' is-staggered' : ''}` +
         `${tr.isOutsideWindow ? ' is-outside' : ''}` +
-        `${tr.isDeparting ? ' is-departing' : ''}`;
-      if (!tr.isOutsideWindow) {
+        `${tr.isDeparting ? ' is-departing' : ''}` +
+        `${alignRight ? ' is-align-right' : ''}` +
+        `${alignLeft ? ' is-align-left' : ''}`;
+      if (!tr.isOutsideWindow && !alignRight && !alignLeft) {
         const leftPct = tr.isDeparting
           ? tr.positionPct
-          : Math.max(12, Math.min(84, tr.positionPct));
+          : Math.max(18, Math.min(82, tr.positionPct));
         badge.style.left = `${leftPct}%`;
       }
       if (tr.isDeparting) {

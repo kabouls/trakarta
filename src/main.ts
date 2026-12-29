@@ -492,6 +492,15 @@ async function bootstrap(): Promise<void> {
       const mercPerPx = 1 / (512 * Math.pow(2, zoom));
       const hitTolMerc = 20 * mercPerPx;
 
+      // Deep-zoom train name pill hit (clickable directly on the train's head-side label)
+      if (zoom >= 15.2 && trainLabels) {
+        const badgeTripId = trainLabels.hitTestTrainBadge(point.x, point.y);
+        if (badgeTripId) {
+          openTrainById(badgeTripId, true, true);
+          return;
+        }
+      }
+
       // Full-body active train hit first (entire rendered ribbon from front to rear car)
       const hitTripId = mapHandle.railLayer.pickTrainAt(clickMx, clickMy, mercPerPx);
       if (hitTripId) {
@@ -644,7 +653,11 @@ async function bootstrap(): Promise<void> {
     if (e.key === 'Escape') clearAllSelection();
   });
 
-  trainLabels = new TrainLabelsOverlay(mapHandle.map, data.boards.boards);
+  trainLabels = new TrainLabelsOverlay(
+    mapHandle.map,
+    data.boards.boards,
+    (tripId) => mapHandle!.railLayer.getTrainHeadMerc(tripId)
+  );
 
   function requestTick(): void {
     if (!workerReady) return;

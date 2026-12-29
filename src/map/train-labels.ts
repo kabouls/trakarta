@@ -32,10 +32,18 @@ export class TrainLabelsOverlay {
   private cachedCalloutBox: { x0: number; y0: number; x1: number; y1: number } | null = null;
   /** Clickable outside-track station badge hit rects in deep zoom */
   private boardBadgeHits: Array<{ code: string; x0: number; y0: number; x1: number; y1: number }> = [];
+  /** Clickable train name pill hit rects in deep zoom */
+  private trainBadgeHits: Array<{ tripId: string; x0: number; y0: number; x1: number; y1: number }> = [];
+  private getTrainHeadMerc: ((tripId: string) => { mx: number; my: number } | null) | null;
 
-  constructor(map: maplibregl.Map, boards: StationBoard[] = []) {
+  constructor(
+    map: maplibregl.Map,
+    boards: StationBoard[] = [],
+    getTrainHeadMerc?: (tripId: string) => { mx: number; my: number } | null
+  ) {
     this.map = map;
     this.boards = boards;
+    this.getTrainHeadMerc = getTrainHeadMerc ?? null;
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'train-labels-canvas';
     this.canvas.setAttribute('aria-hidden', 'true');
@@ -93,6 +101,18 @@ export class TrainLabelsOverlay {
     return null;
   }
 
+  /** Hit-test a click/tap on a deep-zoom train name pill */
+  public hitTestTrainBadge(x: number, y: number): string | null {
+    const pad = 4;
+    for (let i = 0; i < this.trainBadgeHits.length; i++) {
+      const b = this.trainBadgeHits[i];
+      if (x >= b.x0 - pad && x <= b.x1 + pad && y >= b.y0 - pad && y <= b.y1 + pad) {
+        return b.tripId;
+      }
+    }
+    return null;
+  }
+
   private resize(): void {
     const rect = this.map.getContainer().getBoundingClientRect();
     this.dpr = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -120,6 +140,7 @@ export class TrainLabelsOverlay {
     const h = this.canvas.height / this.dpr;
     if (zoom < 15.2) {
       this.boardBadgeHits.length = 0;
+      this.trainBadgeHits.length = 0;
       if (this.wasDrawn) {
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
@@ -132,6 +153,7 @@ export class TrainLabelsOverlay {
     ctx.clearRect(0, 0, w, h);
     this.wasDrawn = true;
     this.boardBadgeHits.length = 0;
+    this.trainBadgeHits.length = 0;
 
     const deep = zoom >= 15.6;
     const sidebarSafeX = w > 768 ? 358 : 12;
@@ -183,22 +205,52 @@ export class TrainLabelsOverlay {
         const totalW = dotR * 2 + dotGap + tw;
         const th = 22;
 
-        // Align the station circle + name directly along the outermost track node row (right beside the rightmost track node!)
+        const isTransitBoard =
+          board.code === 'MRI' ||
+          board.code === 'THB' ||
+          board.code === 'DU' ||
+          board.code === 'JAKK' ||
+          board.code === 'KPB' ||
+          board.code === 'JNG';
+        const badgeDotR = isTransitBoard ? 7.6 : dotR;
+
+        // Place the station circle + name cleanly outside the tracks:
+        // - Vertical/diagonal boards (nodes spread horizontally): right beside the rightmost track node.
+        // - Horizontal E-W boards like Jatinegara (nodes stacked vertically): directly above the topmost track node,
+        //   aligned on the exact same column as the track nodes and parallel to the tracks!
         let x0: number;
         let ly: number;
         if (board.lanes.length > 0) {
-          let bestPt: { x: number; y: number } | null = null;
+          const nodePts: { x: number; y: number }[] = [];
           for (const lane of board.lanes) {
             const bankSeg = lane.segments.find((s) => s.kind === 'bank') || lane.segments[0];
             if (!bankSeg || bankSeg.merc.length < 4) continue;
             const midMx = (bankSeg.merc[0] + bankSeg.merc[bankSeg.merc.length - 2]) * 0.5;
             const midMy = (bankSeg.merc[1] + bankSeg.merc[bankSeg.merc.length - 1]) * 0.5;
-            const p = this.map.project([mercToLon(midMx), mercToLat(midMy)]);
-            if (!bestPt || p.x > bestPt.x) bestPt = p;
+            nodePts.push(this.map.project([mercToLon(midMx), mercToLat(midMy)]));
           }
-          if (bestPt) {
-            x0 = bestPt.x + 20;
-            ly = bestPt.y;
+          if (nodePts.length > 0) {
+            let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+            let rightPt = nodePts[0];
+            let topPt = nodePts[0];
+            for (const p of nodePts) {
+              if (p.x < minX) minX = p.x;
+              if (p.x > maxX) maxX = p.x;
+              if (p.y < minY) minY = p.y;
+              if (p.y > maxY) maxY = p.y;
+              if (p.x > rightPt.x) rightPt = p;
+              if (p.y < topPt.y) topPt = p;
+            }
+            const spanX = maxX - minX;
+            const spanY = maxY - minY;
+            if (spanY > spanX * 1.15) {
+              // Horizontal tracks (e.g. Jatinegara): place (T) directly above the topmost track node
+              x0 = topPt.x - badgeDotR;
+              ly = topPt.y - 24;
+            } else {
+              x0 = rightPt.x + 20;
+              ly = rightPt.y;
+            }
           } else {
             const origin = this.map.project([board.lon, board.lat]);
             x0 = origin.x + lp.dx * scaleS + (lp.mode === 'right' ? lp.padPx : -totalW / 2);
@@ -223,14 +275,6 @@ export class TrainLabelsOverlay {
         this.boardBadgeHits.push({ code: board.code, ...box });
 
         // Selectable station circle + name outside the tracks (with bold "T" inside for canonical KRL transit hubs!)
-        const isTransitBoard =
-          board.code === 'MRI' ||
-          board.code === 'THB' ||
-          board.code === 'DU' ||
-          board.code === 'JAKK' ||
-          board.code === 'KPB' ||
-          board.code === 'JNG';
-        const badgeDotR = isTransitBoard ? 7.6 : dotR;
         const isSelectedStation = this.selectedStationId === board.code;
         const cx = x0 + badgeDotR;
         const labelStartX = cx + badgeDotR + dotGap;
@@ -316,17 +360,6 @@ export class TrainLabelsOverlay {
       const bearing = poses[base + 2];
       const laneSign = poses[base + 4];
 
-      const nx = -Math.sin(bearing);
-      const ny = Math.cos(bearing);
-      const snappedMx = rawMx + nx * laneSign * pairOffsetMerc;
-      const snappedMy = rawMy + ny * laneSign * pairOffsetMerc;
-
-      const pt = this.map.project([mercToLon(snappedMx), mercToLat(snappedMy)]);
-      const lx = pt.x + nx * (laneSign >= 0 ? 18 : -18);
-      const ly = pt.y + ny * (laneSign >= 0 ? 18 : -18);
-
-      if (lx < sidebarSafeX + 20 || lx > w - 24 || ly < 60 || ly > h - 64) continue;
-
       const tr = frame.trains[i];
       const rawHs = (tr.headsign || tr.toStationName || '').replace(/\s+VIA\s+.*/i, '').trim();
       const shortHs = rawHs
@@ -335,10 +368,26 @@ export class TrainLabelsOverlay {
       const label = shortHs ? `${tr.trainNumber} → ${shortHs}` : tr.trainNumber;
       const tw = this.measureCached('p', label) + 12;
       const th = 17;
+
+      const nx = -Math.sin(bearing);
+      const ny = Math.cos(bearing);
+      const headMerc = this.getTrainHeadMerc?.(tr.tripId) ?? null;
+      const anchorMx = headMerc ? headMerc.mx : rawMx + nx * laneSign * pairOffsetMerc;
+      const anchorMy = headMerc ? headMerc.my : rawMy + ny * laneSign * pairOffsetMerc;
+
+      const pt = this.map.project([mercToLon(anchorMx), mercToLat(anchorMy)]);
+      const sideSign = laneSign >= 0 ? 1 : -1;
+      const padFromHead = 13;
+      const lx = pt.x + nx * sideSign * (padFromHead + Math.abs(nx) * (tw * 0.5));
+      const ly = pt.y + ny * sideSign * (padFromHead + Math.abs(ny) * (th * 0.5));
+
+      if (lx < sidebarSafeX + 20 || lx > w - 24 || ly < 60 || ly > h - 64) continue;
+
       const box = { x0: lx - tw / 2, y0: ly - th / 2, x1: lx + tw / 2, y1: ly + th / 2 };
 
       if (placed.some((p) => box.x0 < p.x1 && box.x1 > p.x0 && box.y0 < p.y1 && box.y1 > p.y0)) continue;
       placed.push(box);
+      this.trainBadgeHits.push({ tripId: tr.tripId, ...box });
 
       ctx.save();
       ctx.shadowColor = 'rgba(17, 24, 39, 0.08)';
