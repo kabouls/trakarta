@@ -712,6 +712,35 @@ async function bootstrap(): Promise<void> {
     if (e.key === 'Escape') clearAllSelection();
   });
 
+  // Native Android Back button hook (returns true if UI handled Back, false to let Android exit)
+  (window as unknown as Record<string, unknown>).__trakartaHandleBack = (): boolean => {
+    if (welcomeModal.isOpen()) {
+      welcomeModal.close(false);
+      return true;
+    }
+    if (weekendModal.isOpen()) {
+      weekendModal.close(false);
+      return true;
+    }
+    if (shell.closeNotificationsIfOpen()) {
+      return true;
+    }
+    if (
+      selectedTrainTripId ||
+      selectedStationId ||
+      selectedBoardCode ||
+      selectedLaneId ||
+      selectedRouteDetailsId
+    ) {
+      clearAllSelection();
+      return true;
+    }
+    if (shell.collapseSheetIfExpanded()) {
+      return true;
+    }
+    return false;
+  };
+
   trainLabels = new TrainLabelsOverlay(
     mapHandle.map,
     data.boards.boards,

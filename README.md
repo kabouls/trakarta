@@ -5,6 +5,7 @@
 **Peta Interaktif & Simulasi Jadwal KRL Commuter Line Jabodetabek**
 
 [![Live Demo](https://img.shields.io/badge/Buka_Aplikasi-trakarta.pages.dev-1C6FD4?style=for-the-badge)](https://trakarta.pages.dev)
+[![Android APK](https://img.shields.io/badge/Unduh_APK-Android_8%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kabouls/trakarta/releases/latest/download/Trakarta-v1.0.0-android.apk)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![MapLibre GL](https://img.shields.io/badge/MapLibre_GL-WebGL-396CB2?style=for-the-badge)](https://maplibre.org/)
 [![PWA Ready](https://img.shields.io/badge/PWA-Offline_Ready-178A4B?style=for-the-badge)](https://trakarta.pages.dev)
@@ -25,6 +26,23 @@
 > **Bukan Pelacakan Live / GPS — Bukan Aplikasi Resmi KAI Commuter**
 >
 > Trakarta adalah proyek independen. Posisi kereta yang tampil di peta merupakan **estimasi simulasi berdasarkan data jadwal referensi publik** (GTFS hari kerja), **bukan** pelacakan GPS real-time, dan jalur/peron di mode zoom mendalam bersifat **skematik/kandidat** (bukan CAD atau data operasional resmi KAI Commuter / DJKA).
+
+---
+
+## Unduh Aplikasi Android (APK Sideload)
+
+> [!NOTE]
+> **Khusus Android 8.0+ (Sideload APK)** — Belum tersedia di Google Play Store dan belum ada versi aplikasi iOS. Pengguna **iPhone / iOS** tetap bisa memakai versi web di [trakarta.pages.dev](https://trakarta.pages.dev) lalu pilih **Share → Add to Home Screen** (PWA).
+
+- **Unduh APK terbaru (`1,97 MB`):** [Trakarta-v1.0.0-android.apk](https://github.com/kabouls/trakarta/releases/latest/download/Trakarta-v1.0.0-android.apk) *(lihat semua rilis di [GitHub Releases](https://github.com/kabouls/trakarta/releases))*
+- **Pembaruan otomatis:** Setelah APK terpasang sekali, pembaruan UI, peta, dan jadwal terbaru akan langsung masuk otomatis saat online (dan tetap bisa dipakai offline lewat cache).
+- **Catatan pemasangan (Sideload & Keamanan):**
+  - Karena ini adalah APK independen *open-source* di luar Play Store, Android akan menampilkan peringatan **"Pasang aplikasi tidak dikenal / Install unknown apps"** atau peringatan **Google Play Protect** (*developer belum terverifikasi*). Hal ini normal untuk semua aplikasi *sideload*.
+  - Aplikasi hanya meminta izin **`INTERNET`** (tanpa izin lokasi/GPS, kontak, kamera, atau penyimpanan).
+  - Seluruh kode sumber aplikasi bersifat terbuka di repositori ini sehingga siapa pun dapat memeriksa atau membangunnya sendiri.
+- **Verifikasi Integritas & VirusTotal:**
+  - **SHA-256:** `9303ab89d575deecd152f5f059f837c4d3b53501acb734ed37cfb547cf71d1fe`
+  - **Laporan VirusTotal:** [Lihat hasil pindai VirusTotal ↗](https://www.virustotal.com/gui/file/9303ab89d575deecd152f5f059f837c4d3b53501acb734ed37cfb547cf71d1fe)
 
 ---
 

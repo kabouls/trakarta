@@ -228,6 +228,18 @@ export class TrakartaShell {
     this.notifCenter.setAlerts(alerts);
   }
 
+  public closeNotificationsIfOpen(): boolean {
+    if (this.notifCenter.getPopoverElement().classList.contains('hidden')) return false;
+    this.notifCenter.close();
+    return true;
+  }
+
+  public collapseSheetIfExpanded(): boolean {
+    if (!this.sheetExpanded) return false;
+    this.setSheetExpanded(false);
+    return true;
+  }
+
   public setCrowdSnapshot(snapshot: CrowdSnapshot): void {
     this.crowdSnapshot = snapshot;
   }
@@ -1256,7 +1268,14 @@ export class TrakartaShell {
     btn.textContent = this.locale === 'id' ? '♡ Dukung (QRIS)' : '♡ Support (QRIS)';
     btn.addEventListener('click', () => this.callbacks.onOpenQris());
 
-    wrap.append(fbLink, btn);
+    const ghLink = document.createElement('a');
+    ghLink.className = 'mini-feedback-btn';
+    ghLink.href = COMMUNITY_LINKS.githubUrl;
+    ghLink.target = '_blank';
+    ghLink.rel = 'noopener noreferrer';
+    ghLink.textContent = 'GitHub ↗';
+
+    wrap.append(fbLink, btn, ghLink);
     return wrap;
   }
 

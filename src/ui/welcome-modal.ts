@@ -14,6 +14,8 @@ export const COMMUNITY_LINKS = {
   feedbackUrl: 'https://discord.com/',
   /** Thread / Discord URL for helping with official API/data access (set your real link here later) */
   officialDataUrl: 'https://discord.com/',
+  /** Public GitHub repository */
+  githubUrl: 'https://github.com/kabouls/trakarta',
   /** Relative path to your QRIS QR code image placed in `public/qris.png` */
   qrisImagePath: './qris.png',
 };
@@ -432,6 +434,10 @@ export class WeekendModal {
     document.body.append(backdrop);
     document.addEventListener('keydown', this.onKeyDownBound);
     this.renderContent();
+  }
+
+  public isOpen(): boolean {
+    return this.backdropEl !== null;
   }
 
   public close(savePreference: boolean): void {

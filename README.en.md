@@ -5,6 +5,7 @@
 **Interactive Map & Schedule Simulation for Jabodetabek KRL Commuter Line**
 
 [![Live Demo](https://img.shields.io/badge/Open_App-trakarta.pages.dev-1C6FD4?style=for-the-badge)](https://trakarta.pages.dev)
+[![Android APK](https://img.shields.io/badge/Download_APK-Android_8%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kabouls/trakarta/releases/latest/download/Trakarta-v1.0.0-android.apk)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![MapLibre GL](https://img.shields.io/badge/MapLibre_GL-WebGL-396CB2?style=for-the-badge)](https://maplibre.org/)
 [![PWA Ready](https://img.shields.io/badge/PWA-Offline_Ready-178A4B?style=for-the-badge)](https://trakarta.pages.dev)
@@ -25,6 +26,23 @@
 > **Not Live / GPS Tracking — Not an Official KAI Commuter App**
 >
 > Trakarta is an independent transit project. Train positions shown on the map are **schedule-based simulations estimated from a public weekday GTFS reference snapshot**, **not** live GPS tracking. Deep-zoom tracks and station boards are **schematic / candidate geometry**, not official KAI Commuter or DJKA operational CAD.
+
+---
+
+## Download Android App (APK Sideload)
+
+> [!NOTE]
+> **Android 8.0+ Only (Sideload APK)** — Not on Google Play Store yet, and no native iOS app. **iPhone / iOS** users can open [trakarta.pages.dev](https://trakarta.pages.dev) in Safari and tap **Share → Add to Home Screen** (PWA).
+
+- **Direct APK Download (`1.97 MB`):** [Trakarta-v1.0.0-android.apk](https://github.com/kabouls/trakarta/releases/latest/download/Trakarta-v1.0.0-android.apk) *(see all builds on [GitHub Releases](https://github.com/kabouls/trakarta/releases))*
+- **Automatic live updates:** Once installed, UI, map, and schedule updates arrive automatically when online, while staying offline-capable via the Service Worker cache.
+- **Sideload & Trust Notice:**
+  - Because this is an independent open-source sideload APK outside Google Play, Android will prompt **"Install unknown apps"** and Google Play Protect may display an *"unrecognized developer"* warning. This is standard for all sideloaded APKs.
+  - The app requests **only `INTERNET` permission** (zero GPS/location, contacts, camera, or storage permissions).
+  - The entire source code is public in this repository so anyone can audit or compile it from scratch.
+- **Checksum & VirusTotal Verification:**
+  - **SHA-256:** `9303ab89d575deecd152f5f059f837c4d3b53501acb734ed37cfb547cf71d1fe`
+  - **VirusTotal Report:** [View VirusTotal scan report ↗](https://www.virustotal.com/gui/file/9303ab89d575deecd152f5f059f837c4d3b53501acb734ed37cfb547cf71d1fe)
 
 ---
 

@@ -20,6 +20,7 @@ supabase.backup-*/
 
 # Android local SDK & build outputs
 android/local.properties
+android/keystore.properties
 android/.gradle/
 android/build/
 android/app/build/
