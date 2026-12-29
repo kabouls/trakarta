@@ -394,12 +394,17 @@ export class ScheduleEngine {
       return null;
     }
 
+    // Both stations must genuinely lie close to the same corridor (~250m max, 4e-11 in Mercator^2)
+    // so cross-junction hops (e.g. MRT elevated -> underground portal) route through the junction instead of cutting a chord.
+    const MAX_STATION_ON_CORRIDOR_SQ = 4e-11;
     let best: { corridorIdx: number; fromM: number; toM: number; score: number } | null = null;
     for (const fp of fromProjs) {
+      if (fp.distSq > MAX_STATION_ON_CORRIDOR_SQ) continue;
       for (const tp of toProjs) {
         if (fp.corridorIdx !== tp.corridorIdx) continue;
+        if (tp.distSq > MAX_STATION_ON_CORRIDOR_SQ) continue;
         const score = fp.distSq + tp.distSq;
-        if (score < 9e-10 && (!best || score < best.score)) {
+        if (!best || score < best.score) {
           best = { corridorIdx: fp.corridorIdx, fromM: fp.cumM, toM: tp.cumM, score };
         }
       }

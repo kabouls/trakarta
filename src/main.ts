@@ -2,6 +2,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import './style.css';
 
 import { loadAllData } from './data/assets.js';
+import { getPedestrianTransferById } from './data/pedestrian-transfers.js';
 import {
   fetchAlerts,
   fetchCrowdSummary,
@@ -77,6 +78,8 @@ async function bootstrap(): Promise<void> {
   let selectedBoardCode: string | null = null;
   let selectedLaneId: string | null = null;
   let selectedRouteDetailsId: RouteId | null = null;
+  let selectedWalkId: string | null = null;
+  let selectedWalkReversed = false;
   let routeDetailsNeedsFreshFrame = false;
   let pendingTick = false;
   let lastCalloutRefreshSec = -999;
@@ -94,10 +97,13 @@ async function bootstrap(): Promise<void> {
     selectedBoardCode = null;
     selectedLaneId = null;
     selectedRouteDetailsId = null;
+    selectedWalkId = null;
+    selectedWalkReversed = false;
     routeDetailsNeedsFreshFrame = false;
     shell.hideCallout();
     mapHandle?.setFollowLock(false);
     mapHandle?.setSelectedStation(null);
+    mapHandle?.setSelectedPedestrianTransfer(null, null, locale);
     mapHandle?.railLayer.setSelectedLane(null, null);
     mapHandle?.railLayer.setFocusedTrain(null, null);
     mapHandle?.railLayer.setSelectedTripTrail(null);
@@ -107,6 +113,43 @@ async function bootstrap(): Promise<void> {
       shell.setRouteFilter('ALL');
       mapHandle?.setRouteFilter('ALL');
       requestTick();
+    }
+  };
+
+  const openPedestrianTransfer = (transferId: string, reversed = false, flyTo = true) => {
+    const path = getPedestrianTransferById(transferId);
+    if (!path || !mapHandle) return;
+    selectedTrainTripId = null;
+    followTripId = null;
+    selectedStationId = null;
+    selectedBoardCode = null;
+    selectedLaneId = null;
+    selectedRouteDetailsId = null;
+    selectedWalkId = transferId;
+    selectedWalkReversed = reversed;
+    mapHandle.setFollowLock(false);
+    mapHandle.setSelectedStation(null);
+    mapHandle.railLayer.setSelectedLane(null, null);
+    mapHandle.railLayer.setFocusedTrain(null, null);
+    mapHandle.railLayer.setSelectedTripTrail(null);
+    trainLabels?.setFocusState(null, false, null);
+    mapHandle.setSelectedPedestrianTransfer(transferId, null, locale);
+
+    shell.showPedestrianTransferCallout(path, selectedWalkReversed, () => {
+      openPedestrianTransfer(transferId, !selectedWalkReversed, false);
+    });
+
+    if (flyTo && path.coords.length > 0) {
+      let sumLon = 0;
+      let sumLat = 0;
+      for (const [lon, lat] of path.coords) {
+        sumLon += lon;
+        sumLat += lat;
+      }
+      const midLon = sumLon / path.coords.length;
+      const midLat = sumLat / path.coords.length;
+      const curZoom = mapHandle.map.getZoom();
+      mapHandle.flyToStation(midLon, midLat, Math.max(curZoom, 15.8), true);
     }
   };
 
@@ -209,6 +252,8 @@ async function bootstrap(): Promise<void> {
     mapHandle.railLayer.setSelectedLane(null, null);
     mapHandle.railLayer.setFocusedTrain(null, null);
     mapHandle.railLayer.setSelectedTripTrail(null);
+    selectedWalkId = null;
+    mapHandle.setSelectedPedestrianTransfer(null, st.id, locale);
     trainLabels?.setFocusState(null, false, st.id);
 
     const board = data.boards.boards.find((b) => b.code === st.id) || null;
@@ -502,6 +547,11 @@ async function bootstrap(): Promise<void> {
         openTrainById(tripId, false);
         if (st) mapHandle?.flyToStation(st.lon, st.lat, 13.8);
       },
+      onSelectPedestrianTransfer(transferId) {
+        const path = getPedestrianTransferById(transferId);
+        const startReversed = Boolean(path && selectedStationId && path.toStationId === selectedStationId);
+        openPedestrianTransfer(transferId, startReversed, true);
+      },
       onClearSelection: clearAllSelection,
       onOpenWelcome() {
         welcomeModal.open(true);
@@ -530,6 +580,11 @@ async function bootstrap(): Promise<void> {
     reducedMotion,
     onStationClick(stationId) {
       openStationById(stationId, true);
+    },
+    onPedestrianTransferClick(transferId) {
+      const path = getPedestrianTransferById(transferId);
+      const startReversed = Boolean(path && selectedStationId && path.toStationId === selectedStationId);
+      openPedestrianTransfer(transferId, startReversed, true);
     },
     onMapClick(lngLat, point) {
       if (!mapHandle) return;
@@ -730,7 +785,8 @@ async function bootstrap(): Promise<void> {
       selectedStationId ||
       selectedBoardCode ||
       selectedLaneId ||
-      selectedRouteDetailsId
+      selectedRouteDetailsId ||
+      selectedWalkId
     ) {
       clearAllSelection();
       return true;

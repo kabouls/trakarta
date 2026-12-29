@@ -1,6 +1,7 @@
 import maplibregl from 'maplibre-gl';
 import { getCrowdMeta, type CrowdSnapshot, type ServiceAlert } from '../data/live-feed.js';
-import type { BoardsAsset, CorridorsAsset, RouteId, StationsAsset } from '../data/types.js';
+import { pedestrianTransfersToGeoJson } from '../data/pedestrian-transfers.js';
+import type { BoardsAsset, CorridorsAsset, Locale, RouteId, StationsAsset } from '../data/types.js';
 import { RailWebGLLayer } from './rail-webgl-layer.js';
 
 export interface TrakartaMapHandle {
@@ -8,6 +9,7 @@ export interface TrakartaMapHandle {
   railLayer: RailWebGLLayer;
   setRouteFilter: (filter: RouteId | 'ALL') => void;
   setSelectedStation: (stationId: string | null) => void;
+  setSelectedPedestrianTransfer: (transferId: string | null, stationId: string | null, locale: Locale) => void;
   setStationOverlays: (alerts: ServiceAlert[], crowd: CrowdSnapshot) => void;
   flyToStation: (lon: number, lat: number, zoom?: number, hasCallout?: boolean) => void;
   fitBoundsInViewport: (bounds: [[number, number], [number, number]], hasCallout?: boolean) => void;
@@ -79,6 +81,7 @@ export async function createTrakartaMap(options: {
   boards: BoardsAsset;
   reducedMotion: boolean;
   onStationClick: (stationId: string) => void;
+  onPedestrianTransferClick: (transferId: string) => void;
   onMapClick: (lngLat: { lng: number; lat: number }, point: { x: number; y: number }) => void;
   onViewportChange: (zoom: number, kpbInView: boolean) => void;
 }): Promise<TrakartaMapHandle> {
@@ -414,6 +417,83 @@ export async function createTrakartaMap(options: {
     },
   });
 
+  // Subtle multimodal pedestrian transfer walkways (KRL <-> MRT <-> LRT)
+  map.addSource('trakarta-pedestrian-transfers', {
+    type: 'geojson',
+    data: pedestrianTransfersToGeoJson(null, null, 'id'),
+  });
+
+  map.addLayer(
+    {
+      id: 'trakarta-walk-casing',
+      type: 'line',
+      source: 'trakarta-pedestrian-transfers',
+      minzoom: 13.4,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#ffffff',
+        'line-width': ['case', ['get', 'selected'], 6.4, ['get', 'highlighted'], 5.2, 4.4],
+        'line-opacity': ['case', ['get', 'selected'], 0.88, ['get', 'highlighted'], 0.72, 0.52],
+      },
+    },
+    'trakarta-station-dots',
+  );
+
+  map.addLayer(
+    {
+      id: 'trakarta-walk-line',
+      type: 'line',
+      source: 'trakarta-pedestrian-transfers',
+      minzoom: 13.4,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': ['case', ['get', 'selected'], '#0f766e', ['get', 'highlighted'], '#0d9488', '#64748b'],
+        'line-width': ['case', ['get', 'selected'], 3.4, ['get', 'highlighted'], 2.8, 2.2],
+        'line-dasharray': [0.55, 1.75],
+        'line-opacity': ['case', ['get', 'selected'], 0.92, ['get', 'highlighted'], 0.78, 0.56],
+      },
+    },
+    'trakarta-station-dots',
+  );
+
+  // Generous invisible hit area so tapping/clicking walkways on mobile & desktop is effortless
+  map.addLayer(
+    {
+      id: 'trakarta-walk-hit',
+      type: 'line',
+      source: 'trakarta-pedestrian-transfers',
+      minzoom: 13.4,
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': '#000000',
+        'line-width': 18,
+        'line-opacity': 0.01,
+      },
+    },
+    'trakarta-station-dots',
+  );
+
+  map.addLayer({
+    id: 'trakarta-walk-label',
+    type: 'symbol',
+    source: 'trakarta-pedestrian-transfers',
+    minzoom: 14.3,
+    layout: {
+      'symbol-placement': 'line-center',
+      'text-field': ['get', 'label'],
+      'text-font': ['Noto Sans Regular'],
+      'text-size': ['case', ['get', 'selected'], 11, 10],
+      'text-offset': [0, -0.85],
+      'text-allow-overlap': false,
+    },
+    paint: {
+      'text-color': ['case', ['get', 'selected'], '#0f766e', '#475569'],
+      'text-halo-color': 'rgba(255,255,255,0.92)',
+      'text-halo-width': 1.8,
+      'text-opacity': ['case', ['get', 'selected'], 1.0, ['get', 'highlighted'], 0.92, 0.74],
+    },
+  });
+
   map.on('click', 'trakarta-station-dots', (e) => {
     const id = e.features?.[0]?.properties?.id;
     if (typeof id === 'string') {
@@ -426,6 +506,20 @@ export async function createTrakartaMap(options: {
       options.onStationClick(id);
     }
   });
+  map.on('click', 'trakarta-walk-hit', (e) => {
+    const hitStations = map.queryRenderedFeatures(e.point, { layers: ['trakarta-station-dots', 'trakarta-station-labels'] });
+    if (hitStations.length > 0) return;
+    const id = e.features?.[0]?.properties?.id;
+    if (typeof id === 'string') {
+      options.onPedestrianTransferClick(id);
+    }
+  });
+  map.on('click', 'trakarta-walk-label', (e) => {
+    const id = e.features?.[0]?.properties?.id;
+    if (typeof id === 'string') {
+      options.onPedestrianTransferClick(id);
+    }
+  });
 
   map.on('mouseenter', 'trakarta-station-dots', () => {
     map.getCanvas().style.cursor = 'pointer';
@@ -433,10 +527,18 @@ export async function createTrakartaMap(options: {
   map.on('mouseleave', 'trakarta-station-dots', () => {
     map.getCanvas().style.cursor = '';
   });
+  map.on('mouseenter', 'trakarta-walk-hit', () => {
+    map.getCanvas().style.cursor = 'pointer';
+  });
+  map.on('mouseleave', 'trakarta-walk-hit', () => {
+    map.getCanvas().style.cursor = '';
+  });
 
   map.on('click', (e) => {
-    const hitStations = map.queryRenderedFeatures(e.point, { layers: ['trakarta-station-dots'] });
-    if (hitStations.length > 0) return;
+    const hitInteractive = map.queryRenderedFeatures(e.point, {
+      layers: ['trakarta-station-dots', 'trakarta-station-labels', 'trakarta-walk-hit', 'trakarta-walk-label'],
+    });
+    if (hitInteractive.length > 0) return;
     options.onMapClick(e.lngLat, e.point);
   });
 
@@ -541,6 +643,10 @@ export async function createTrakartaMap(options: {
         '#ffffff',
         '#0f172a',
       ]);
+    },
+    setSelectedPedestrianTransfer(transferId: string | null, stationId: string | null, locale: Locale) {
+      const src = map.getSource('trakarta-pedestrian-transfers') as maplibregl.GeoJSONSource | undefined;
+      src?.setData(pedestrianTransfersToGeoJson(transferId, stationId, locale));
     },
     setStationOverlays(alerts: ServiceAlert[], crowd: CrowdSnapshot) {
       const crowdFeatures: GeoJSON.Feature<GeoJSON.Point>[] = [];

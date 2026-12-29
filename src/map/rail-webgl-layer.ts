@@ -886,14 +886,21 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
         if (isAct !== wantActive) continue;
         const isUnderground = c.corridorKind === 'underground';
         const baseRgb = ROUTE_RGB[c.routeId];
+        const isLrt = c.routeId === 'LRT_CB' || c.routeId === 'LRT_BK' || c.routeId === 'LRT_JKT';
         const softRgb: [number, number, number] =
           c.routeId === 'MRT_NS'
             ? (isUnderground ? [0.44, 0.48, 0.56] : [0.62, 0.65, 0.70])
-            : [
-                baseRgb[0] * 0.6 + 0.4,
-                baseRgb[1] * 0.6 + 0.4,
-                baseRgb[2] * 0.6 + 0.4,
-              ];
+            : isLrt
+              ? [
+                  baseRgb[0] * 0.40 + 0.60,
+                  baseRgb[1] * 0.40 + 0.60,
+                  baseRgb[2] * 0.40 + 0.60,
+                ]
+              : [
+                  baseRgb[0] * 0.6 + 0.4,
+                  baseRgb[1] * 0.6 + 0.4,
+                  baseRgb[2] * 0.6 + 0.4,
+                ];
         const style = isUnderground ? 6 : c.singleTrack ? 1 : 0;
         pushRibbon(target, c.merc, softRgb, isUnderground ? -2.9 : -2.35, style);
       }
@@ -934,10 +941,18 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     for (const c of this.corridorsAsset.corridors) {
       const isDim = this.routeFilter !== 'ALL' && c.routeId !== this.routeFilter;
       const isUnderground = c.corridorKind === 'underground';
+      const isLrt = c.routeId === 'LRT_CB' || c.routeId === 'LRT_BK' || c.routeId === 'LRT_JKT';
+      const baseRgb = ROUTE_RGB[c.routeId];
       const rgb: [number, number, number] =
         c.routeId === 'MRT_NS'
           ? (isUnderground ? [0.52, 0.56, 0.63] : [0.68, 0.71, 0.76])
-          : soften(ROUTE_RGB[c.routeId]);
+          : isLrt
+            ? [
+                baseRgb[0] * 0.44 + 0.56,
+                baseRgb[1] * 0.44 + 0.56,
+                baseRgb[2] * 0.44 + 0.56,
+              ]
+            : soften(baseRgb);
       const casing = isDim ? dimCasing : c.routeId === 'TANJUNGPRIUK' ? overCasing : underCasing;
       const color = isDim ? dimColor : c.routeId === 'TANJUNGPRIUK' ? overColor : underColor;
       const laneRuns = c.deepLaneRuns || [];

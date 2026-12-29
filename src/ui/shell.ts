@@ -10,6 +10,11 @@ import {
   type StationInfo,
 } from '../data/types.js';
 import { pickStationFact } from '../data/station-facts.js';
+import {
+  getPedestrianTransfersForStation,
+  type PedestrianTransferPath,
+  type WalkStepIcon,
+} from '../data/pedestrian-transfers.js';
 import { formatClock, t } from '../lib/i18n.js';
 import type { LaneRailModel, RailTrainMotionPhase, RouteVerticalModel, StationLaneIllustration } from '../schedule/rail-model.js';
 import type { JourneyOption, StationDeparture, TrainTimelineStop } from '../schedule/transit-queries.js';
@@ -29,6 +34,17 @@ import {
 } from '../data/live-feed.js';
 import { NotificationCenter } from './notifications.js';
 import { renderCrowdBadge, renderCrowdPrompt } from './crowd-widget.js';
+
+const WALK_SVG = `<svg class="walk-svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="1.8"/><path d="M13 8l-2.5 5 3.5 3v5"/><path d="M10.5 13L8 21"/><path d="M10 9.5l3-1.5 3 2.5"/></svg>`;
+const WALK_SVG_LG = `<svg class="walk-svg-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="1.8"/><path d="M13 8l-2.5 5 3.5 3v5"/><path d="M10.5 13L8 21"/><path d="M10 9.5l3-1.5 3 2.5"/></svg>`;
+const SWAP_SVG = `<svg class="walk-svg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16l-4-4 4-4"/><path d="M3 12h18"/><path d="M17 8l4 4-4 4"/></svg>`;
+const WALK_STEP_SVGS: Record<WalkStepIcon, string> = {
+  exit: `<svg class="walk-svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`,
+  escalator: `<svg class="walk-svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18h4l8-10h4"/><path d="M15 4l3 0 0 3"/><line x1="12" y1="10" x2="18" y2="4"/></svg>`,
+  straight: `<svg class="walk-svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg>`,
+  turn: `<svg class="walk-svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg>`,
+  arrive: `<svg class="walk-svg-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="3"/><line x1="5" y1="10" x2="19" y2="10"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/><line x1="8" y1="21" x2="10" y2="17"/><line x1="16" y1="21" x2="14" y2="17"/></svg>`,
+};
 
 const TRANSIT_STATION_IDS = new Set([
   'MRI', 'THB', 'DU', 'JAKK', 'KPB', 'JNG',
@@ -54,6 +70,7 @@ export interface ShellCallbacks {
   onToggleFollow: (tripId: string) => void;
   onPlanJourney: (originId: string, destId: string) => JourneyOption[];
   onShowJourneyLeg: (tripId: string, fromId: string) => void;
+  onSelectPedestrianTransfer: (transferId: string) => void;
   onClearSelection: () => void;
   onOpenWelcome: () => void;
   onOpenQris: () => void;
@@ -502,6 +519,126 @@ export class TrakartaShell {
     }
   }
 
+  public showPedestrianTransferCallout(
+    path: PedestrianTransferPath,
+    reversed: boolean,
+    onToggleDirection: () => void,
+  ): void {
+    const str = t(this.locale);
+    const isId = this.locale === 'id';
+    delete this.calloutEl.dataset.trainId;
+    delete this.calloutEl.dataset.stationId;
+    delete this.calloutEl.dataset.routeId;
+    delete this.calloutEl.dataset.laneKey;
+    this.calloutEl.dataset.walkId = path.id;
+    this.calloutEl.style.setProperty('--accent', '#0f766e');
+    this.calloutEl.classList.remove('hidden');
+    document.body.classList.add('has-selection');
+
+    const fromName = reversed
+      ? (isId ? path.toLabelId : path.toLabelEn)
+      : (isId ? path.fromLabelId : path.fromLabelEn);
+    const toName = reversed
+      ? (isId ? path.fromLabelId : path.fromLabelEn)
+      : (isId ? path.toLabelId : path.toLabelEn);
+    const steps = reversed ? path.stepsReverse : path.stepsForward;
+
+    this.calloutEl.innerHTML = '';
+    this.calloutEl.append(this.makeCalloutDragHandle());
+
+    const headerRow = document.createElement('div');
+    headerRow.className = 'callout-header';
+    const headerMain = document.createElement('div');
+    headerMain.className = 'callout-header-main';
+
+    const iconBox = document.createElement('span');
+    iconBox.className = 'walk-squircle-icon';
+    iconBox.setAttribute('aria-hidden', 'true');
+    iconBox.innerHTML = WALK_SVG_LG;
+
+    const headerText = document.createElement('div');
+    headerText.className = 'callout-header-text';
+    const title = document.createElement('div');
+    title.className = 'callout-title';
+    title.textContent = isId ? path.nameId : path.nameEn;
+
+    const tags: string[] = [
+      `~${path.distanceM} m`,
+      `${path.walkMin} ${str.etaMin}`,
+    ];
+    if (path.covered) tags.push(isId ? 'Beratap' : 'Covered');
+    if (path.accessible) tags.push(isId ? 'Lift/Eskalator' : 'Lift/Escalator');
+    const metaLine = document.createElement('div');
+    metaLine.className = 'callout-meta-line';
+    metaLine.textContent = tags.join(' · ');
+
+    headerText.append(title, metaLine);
+    headerMain.append(iconBox, headerText);
+    headerRow.append(headerMain, this.makeCloseButton(str.close));
+
+    // Interactive direction bar with reverse toggle
+    const dirBar = document.createElement('div');
+    dirBar.className = 'walk-direction-bar';
+    const dirRoute = document.createElement('div');
+    dirRoute.className = 'walk-direction-route';
+    dirRoute.textContent = `${fromName} → ${toName}`;
+    const swapBtn = document.createElement('button');
+    swapBtn.type = 'button';
+    swapBtn.className = 'walk-swap-btn';
+    swapBtn.innerHTML = SWAP_SVG;
+    swapBtn.append(document.createTextNode(isId ? 'Balik Arah' : 'Reverse'));
+    swapBtn.addEventListener('click', () => onToggleDirection());
+    dirBar.append(dirRoute, swapBtn);
+
+    // Step-by-step transfer guide
+    const secHead = document.createElement('div');
+    secHead.className = 'callout-section-head';
+    secHead.textContent = isId ? 'Panduan Pindah Moda' : 'Transfer Walking Steps';
+
+    const stepsList = document.createElement('ol');
+    stepsList.className = 'walk-steps';
+    steps.forEach((step, idx) => {
+      const li = document.createElement('li');
+      li.className = 'walk-step-row';
+      const badge = document.createElement('span');
+      badge.className = 'walk-step-num';
+      badge.textContent = `${idx + 1}`;
+      const cue = document.createElement('span');
+      cue.className = 'walk-step-icon';
+      cue.setAttribute('aria-hidden', 'true');
+      cue.innerHTML = WALK_STEP_SVGS[step.icon];
+      const txt = document.createElement('span');
+      txt.className = 'walk-step-text';
+      txt.textContent = isId ? step.id : step.en;
+      li.append(badge, cue, txt);
+      stepsList.append(li);
+    });
+
+    // Quick-jump chips to either connected station
+    const jumpRow = document.createElement('div');
+    jumpRow.className = 'walk-station-chips';
+    const addJump = (stId: string, label: string) => {
+      const st = this.stations.find((s) => s.id === stId);
+      if (!st) return;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'walk-station-btn';
+      b.textContent = `${isId ? 'Stasiun' : 'Open'} ${label} →`;
+      b.addEventListener('click', () => this.callbacks.onSelectStation(st, false));
+      jumpRow.append(b);
+    };
+    addJump(reversed ? path.toStationId : path.fromStationId, fromName);
+    addJump(reversed ? path.fromStationId : path.toStationId, toName);
+
+    const note = document.createElement('div');
+    note.className = 'walk-provenance-note';
+    note.textContent = isId
+      ? 'Panduan jalan kaki referensi · selalu ikuti rambu penunjuk arah resmi di stasiun.'
+      : 'Reference walking guide · always follow official directional signage on site.';
+
+    this.calloutEl.append(headerRow, dirBar, secHead, stepsList, jumpRow, note, this.makeDonateFooter());
+  }
+
   private buildRailDiagramElement(rail: LaneRailModel, accentColor: string, isStriped: boolean): HTMLElement {
     const str = t(this.locale);
     const hasStaggered = rail.trains.some((tr) => tr.staggerRow === 1);
@@ -689,6 +826,27 @@ export class TrakartaShell {
       dotsRow.append(chip);
     }
 
+    // Show clickable pedestrian transfer walkway chips when this station connects to another rail mode
+    const linkedWalks = getPedestrianTransfersForStation(station.id);
+    let walkLinksRow: HTMLElement | null = null;
+    if (linkedWalks.length > 0) {
+      walkLinksRow = document.createElement('div');
+      walkLinksRow.className = 'station-walk-links';
+      for (const w of linkedWalks) {
+        const isFrom = w.fromStationId === station.id;
+        const otherLabel = isFrom
+          ? (this.locale === 'id' ? w.toLabelId : w.toLabelEn)
+          : (this.locale === 'id' ? w.fromLabelId : w.fromLabelEn);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'station-walk-chip';
+        btn.innerHTML = WALK_SVG;
+        btn.append(document.createTextNode(`${w.shortLabel} → ${otherLabel} · ${w.walkMin} ${str.etaMin}`));
+        btn.addEventListener('click', () => this.callbacks.onSelectPedestrianTransfer(w.id));
+        walkLinksRow.append(btn);
+      }
+    }
+
     const factCount = this.stationOpenCounts.get(station.id) || 1;
     const factText = pickStationFact(station, this.locale, factCount);
     let factBanner: HTMLElement;
@@ -723,6 +881,7 @@ export class TrakartaShell {
     }
 
     this.calloutEl.append(headerRow, dotsRow);
+    if (walkLinksRow) this.calloutEl.append(walkLinksRow);
     const stCrowdBadge = renderCrowdBadge(
       getCrowdForTarget(this.crowdSnapshot, 'station', station.id),
       this.locale
