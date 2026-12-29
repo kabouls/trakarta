@@ -58,7 +58,11 @@ void main() {
 `;
 
 const TRACK_FRAG = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform float u_timeSec;
 uniform float u_reducedMotion;
 uniform float u_opacity;
@@ -163,7 +167,11 @@ void main() {
 `;
 
 const TRAIN_FRAG = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform float u_timeSec;
 uniform float u_reducedMotion;
 uniform float u_hasFocus;
