@@ -7,6 +7,7 @@ export interface TrakartaMapHandle {
   map: maplibregl.Map;
   railLayer: RailWebGLLayer;
   setRouteFilter: (filter: RouteId | 'ALL') => void;
+  setSelectedStation: (stationId: string | null) => void;
   setStationOverlays: (alerts: ServiceAlert[], crowd: CrowdSnapshot) => void;
   flyToStation: (lon: number, lat: number, zoom?: number, hasCallout?: boolean) => void;
   fitBoundsInViewport: (bounds: [[number, number], [number, number]], hasCallout?: boolean) => void;
@@ -478,6 +479,33 @@ export async function createTrakartaMap(options: {
       activeRouteFilter = filter;
       railLayer.setRouteFilter(filter);
       applyStationLayerFilters(map.getZoom() >= 15.6);
+    },
+    setSelectedStation(stationId: string | null) {
+      const selId = stationId ?? '';
+      map.setPaintProperty('trakarta-station-dots', 'circle-color', [
+        'case',
+        ['==', ['get', 'id'], selId],
+        '#0f172a',
+        '#ffffff',
+      ]);
+      map.setPaintProperty('trakarta-station-dots', 'circle-stroke-color', [
+        'case',
+        ['==', ['get', 'id'], selId],
+        '#ffffff',
+        '#0f172a',
+      ]);
+      map.setPaintProperty('trakarta-station-dots', 'circle-stroke-width', [
+        'case',
+        ['==', ['get', 'id'], selId],
+        2.6,
+        ['case', ['get', 'isTransit'], 2.2, 1.5],
+      ]);
+      map.setPaintProperty('trakarta-station-transit-t', 'text-color', [
+        'case',
+        ['==', ['get', 'id'], selId],
+        '#ffffff',
+        '#0f172a',
+      ]);
     },
     setStationOverlays(alerts: ServiceAlert[], crowd: CrowdSnapshot) {
       const crowdFeatures: GeoJSON.Feature<GeoJSON.Point>[] = [];

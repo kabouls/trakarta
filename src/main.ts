@@ -90,12 +90,14 @@ async function bootstrap(): Promise<void> {
     selectedTrainTripId = null;
     followTripId = null;
     selectedStationId = null;
+    mapHandle?.setSelectedStation(null);
     selectedBoardCode = null;
     selectedLaneId = null;
     selectedRouteDetailsId = null;
     routeDetailsNeedsFreshFrame = false;
     shell.hideCallout();
     mapHandle?.setFollowLock(false);
+    mapHandle?.setSelectedStation(null);
     mapHandle?.railLayer.setSelectedLane(null, null);
     mapHandle?.railLayer.setFocusedTrain(null, null);
     mapHandle?.railLayer.setSelectedTripTrail(null);
@@ -112,11 +114,13 @@ async function bootstrap(): Promise<void> {
     selectedTrainTripId = null;
     followTripId = null;
     selectedStationId = null;
+    mapHandle?.setSelectedStation(null);
     selectedBoardCode = null;
     selectedLaneId = null;
     selectedRouteDetailsId = targetRoute;
     lastCalloutRefreshSec = serviceSeconds;
     mapHandle?.setFollowLock(false);
+    mapHandle?.setSelectedStation(null);
     mapHandle?.railLayer.setSelectedLane(null, null);
     mapHandle?.railLayer.setFocusedTrain(null, null);
     mapHandle?.railLayer.setSelectedTripTrail(null);
@@ -136,6 +140,7 @@ async function bootstrap(): Promise<void> {
     const trip = data.schedule.trips.find((t) => t.id === tripId);
     if (!trip || !mapHandle) return;
     selectedStationId = null;
+    mapHandle?.setSelectedStation(null);
     selectedBoardCode = null;
     selectedLaneId = null;
     selectedRouteDetailsId = null;
@@ -194,6 +199,7 @@ async function bootstrap(): Promise<void> {
     followTripId = null;
     mapHandle.setFollowLock(false);
     selectedStationId = st.id;
+    mapHandle.setSelectedStation(st.id);
     selectedBoardCode = null;
     selectedLaneId = null;
     selectedRouteDetailsId = null;
@@ -232,6 +238,7 @@ async function bootstrap(): Promise<void> {
     followTripId = null;
     mapHandle.setFollowLock(false);
     selectedStationId = null;
+    mapHandle.setSelectedStation(board.code);
     selectedBoardCode = board.code;
     selectedLaneId = lane.id;
     selectedRouteDetailsId = null;

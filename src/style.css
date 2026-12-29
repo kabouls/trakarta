@@ -2884,3 +2884,17 @@ select:focus-visible {
     display: none;
   }
 }
+
+
+/* Clip scrollbar cleanly inside rounded detail panel & modal cards */
+.callout,
+.welcome-card,
+.notif-popover {
+  clip-path: inset(0 round var(--radius, 20px));
+}
+.callout::-webkit-scrollbar-track,
+.welcome-card::-webkit-scrollbar-track,
+.notif-list::-webkit-scrollbar-track {
+  margin: 18px 0;
+  background: transparent;
+}
