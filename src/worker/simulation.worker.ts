@@ -1,4 +1,4 @@
-import type { CorridorsAsset, RouteId, ScheduleAsset, StationsAsset } from '../data/types.js';
+import type { CorridorsAsset, RouteFilterSpec, ScheduleAsset, StationsAsset } from '../data/types.js';
 import { ScheduleEngine } from '../schedule/engine.js';
 
 type WorkerRequest =
@@ -11,7 +11,7 @@ type WorkerRequest =
   | {
       type: 'tick';
       serviceSeconds: number;
-      routeFilter: RouteId | 'ALL';
+      routeFilter: RouteFilterSpec;
     };
 
 let engine: ScheduleEngine | null = null;

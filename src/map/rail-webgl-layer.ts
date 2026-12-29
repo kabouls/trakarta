@@ -1,13 +1,17 @@
 import type maplibregl from 'maplibre-gl';
 import {
+  isAllRouteFilter,
+  matchesRouteFilter,
   ROUTE_ORDER,
   ROUTE_RGB,
+  routeFilterKey,
   SPINE_POINT_STRIDE,
   TRAIN_POSE_STRIDE,
   TRAIN_SPINE_HALF_SPAN_M,
   TRAIN_SPINE_SAMPLES,
   type BoardsAsset,
   type CorridorsAsset,
+  type RouteFilterSpec,
   type RouteId,
   type SimulationFrame,
 } from '../data/types.js';
@@ -689,7 +693,7 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
   private corridorsAsset: CorridorsAsset;
   private boardsAsset: BoardsAsset;
   private reducedMotion: boolean;
-  private routeFilter: RouteId | 'ALL' = 'ALL';
+  private routeFilter: RouteFilterSpec = 'ALL';
   private selectedBoardCode: string | null = null;
   private selectedLaneId: string | null = null;
   private focusedTripKey: number | null = null;
@@ -728,8 +732,8 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     this.deepTrackGraph = new DeepTrackGraph(options.corridors, options.boards);
   }
 
-  public setRouteFilter(filter: RouteId | 'ALL'): void {
-    if (this.routeFilter === filter) return;
+  public setRouteFilter(filter: RouteFilterSpec): void {
+    if (routeFilterKey(this.routeFilter) === routeFilterKey(filter)) return;
     this.routeFilter = filter;
     this.deepDirty = true;
     this.rebuildOverviewBuffer();
@@ -875,14 +879,14 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
 
     const pushCorridors = (target: number[], wantActive: boolean) => {
       for (const c of this.corridorsAsset.corridors) {
-        const isAct = this.routeFilter === 'ALL' || c.routeId === this.routeFilter;
+        const isAct = matchesRouteFilter(c.routeId, this.routeFilter);
         if (isAct !== wantActive) continue;
         if (c.corridorKind === 'underground') continue; // underground tunnel renders with subtle hollow/dashed walls instead of solid white viaduct casing
         const casingRgb: [number, number, number] = c.routeId === 'MRT_NS' ? [0.94, 0.96, 0.98] : [1, 1, 1];
         pushRibbon(target, c.merc, casingRgb, -3.9, 0);
       }
       for (const c of this.corridorsAsset.corridors) {
-        const isAct = this.routeFilter === 'ALL' || c.routeId === this.routeFilter;
+        const isAct = matchesRouteFilter(c.routeId, this.routeFilter);
         if (isAct !== wantActive) continue;
         const isUnderground = c.corridorKind === 'underground';
         const baseRgb = ROUTE_RGB[c.routeId];
@@ -907,7 +911,7 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     };
 
     pushCorridors(activeVerts, true);
-    if (this.routeFilter !== 'ALL') {
+    if (!isAllRouteFilter(this.routeFilter)) {
       pushCorridors(dimVerts, false);
     }
 
@@ -939,7 +943,7 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     ];
     const hasFocus = Boolean(this.selectedLaneId || this.focusedRouteId);
     for (const c of this.corridorsAsset.corridors) {
-      const isDim = this.routeFilter !== 'ALL' && c.routeId !== this.routeFilter;
+      const isDim = !matchesRouteFilter(c.routeId, this.routeFilter);
       const isUnderground = c.corridorKind === 'underground';
       const isLrt = c.routeId === 'LRT_CB' || c.routeId === 'LRT_BK' || c.routeId === 'LRT_JKT';
       const baseRgb = ROUTE_RGB[c.routeId];
@@ -980,14 +984,14 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     // 2. All schematic station boards (bank lines + G1 cubic throats + exact OG connectors + merges)
     for (const board of this.boardsAsset.boards) {
       for (const conn of board.connectors || []) {
-        const isDim = this.routeFilter !== 'ALL' && conn.routeId !== this.routeFilter;
+        const isDim = !matchesRouteFilter(conn.routeId, this.routeFilter);
         const rgb = soften(hexToRgb(conn.color));
         const isOver = !isDim && (Boolean(conn.overDeck) || conn.routeId === 'TANJUNGPRIUK');
         pushRibbon(isDim ? dimCasing : isOver ? overCasing : underCasing, conn.merc, [1, 1, 1], 5.6, 5);
         pushRibbon(isDim ? dimColor : isOver ? overColor : underColor, conn.merc, rgb, 2.4, conn.candidate ? 1 : 0);
       }
       for (const lane of board.lanes) {
-        const isDim = this.routeFilter !== 'ALL' && lane.routeId !== this.routeFilter;
+        const isDim = !matchesRouteFilter(lane.routeId, this.routeFilter);
         const rgb = soften(hexToRgb(lane.color));
         const isActive = Boolean(this.activeStationRoutes[`${board.code}|${lane.routeId}`]);
         const styleFlag = lane.candidate || !isActive ? 1 : 0;

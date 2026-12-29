@@ -1,4 +1,5 @@
 import {
+  matchesRouteFilter,
   ROUTE_ORDER,
   SPINE_POINT_STRIDE,
   TRAIN_POSE_STRIDE,
@@ -8,6 +9,7 @@ import {
   type CompactTrip,
   type CorridorsAsset,
   type CorridorFeature,
+  type RouteFilterSpec,
   type RouteId,
   type ScheduleAsset,
   type SimulationFrame,
@@ -583,7 +585,7 @@ export class ScheduleEngine {
     return spine;
   }
 
-  public evaluate(serviceSeconds: number, routeFilter: RouteId | 'ALL' = 'ALL'): SimulationFrame {
+  public evaluate(serviceSeconds: number, routeFilter: RouteFilterSpec = 'ALL'): SimulationFrame {
     const sec = ((serviceSeconds % 86400) + 86400) % 86400;
     const routeCounts: Record<RouteId, number> = {
       BOGOR: 0,
@@ -628,7 +630,7 @@ export class ScheduleEngine {
 
       if (!isTurnaroundDwell && (sec < firstDep || sec > lastArr)) continue;
       routeCounts[trip.r] += 1;
-      if (routeFilter !== 'ALL' && trip.r !== routeFilter) continue;
+      if (!matchesRouteFilter(trip.r, routeFilter)) continue;
 
       const spine = this.getOrBuildTripSpine(trip);
       const carCount =

@@ -11,7 +11,15 @@ import {
   type CrowdSnapshot,
   type ServiceAlert,
 } from './data/live-feed.js';
-import type { Locale, RouteId, SimulationFrame } from './data/types.js';
+import {
+  matchesRouteFilter,
+  TRANSIT_MODES,
+  type Locale,
+  type RouteFilterSpec,
+  type RouteId,
+  type SimulationFrame,
+  type TransitMode,
+} from './data/types.js';
 import { DEFAULT_LOCALE } from './lib/i18n.js';
 import { createTrakartaMap } from './map/map.js';
 import { TrainLabelsOverlay } from './map/train-labels.js';
@@ -52,6 +60,30 @@ function mercToLat(my: number): number {
   return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
 }
 
+const SAVED_MODES_KEY = 'trakarta-v2-selected-modes';
+
+function loadSavedModes(): TransitMode[] {
+  try {
+    const raw = localStorage.getItem(SAVED_MODES_KEY);
+    if (!raw) return [...TRANSIT_MODES];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [...TRANSIT_MODES];
+    const valid = parsed.filter((m): m is TransitMode => TRANSIT_MODES.includes(m as TransitMode));
+    const unique = [...new Set(valid)];
+    return unique.length > 0 ? unique : [...TRANSIT_MODES];
+  } catch {
+    return [...TRANSIT_MODES];
+  }
+}
+
+function saveSelectedModes(modes: readonly TransitMode[]): void {
+  try {
+    localStorage.setItem(SAVED_MODES_KEY, JSON.stringify(modes));
+  } catch {
+    // Ignore private-mode / storage quota errors
+  }
+}
+
 async function bootstrap(): Promise<void> {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const data = await loadAllData('./data');
@@ -61,7 +93,11 @@ async function bootstrap(): Promise<void> {
   if (locale !== 'id' && locale !== 'en') locale = DEFAULT_LOCALE;
   document.documentElement.lang = locale;
 
-  let routeFilter: RouteId | 'ALL' = 'ALL';
+  let selectedModes: TransitMode[] = loadSavedModes();
+  let focusedRouteId: RouteId | null = null;
+  const getActiveRouteFilter = (): RouteFilterSpec =>
+    focusedRouteId ??
+    (selectedModes.length > 0 && selectedModes.length < TRANSIT_MODES.length ? selectedModes : 'ALL');
   // Default to real current WIB clock; simulation controls unlock via the toggle
   let simMode = false;
   let serviceSeconds = wibInfo.serviceSeconds;
@@ -108,10 +144,12 @@ async function bootstrap(): Promise<void> {
     mapHandle?.railLayer.setFocusedTrain(null, null);
     mapHandle?.railLayer.setSelectedTripTrail(null);
     trainLabels?.setFocusState(null, false, null);
-    if (wasRouteDetails && routeFilter !== 'ALL') {
-      routeFilter = 'ALL';
+    if (wasRouteDetails && focusedRouteId !== null) {
+      focusedRouteId = null;
+      saveSelectedModes(selectedModes);
+    const effective = getActiveRouteFilter();
       shell.setRouteFilter('ALL');
-      mapHandle?.setRouteFilter('ALL');
+      mapHandle?.setRouteFilter(effective);
       requestTick();
     }
   };
@@ -369,14 +407,14 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  const fitRouteInViewport = (targetRoute: RouteId | 'ALL', hasCallout: boolean) => {
+  const fitRouteInViewport = (targetRoute: RouteFilterSpec, hasCallout: boolean) => {
     if (!mapHandle) return;
     let minLon = Infinity;
     let maxLon = -Infinity;
     let minLat = Infinity;
     let maxLat = -Infinity;
     for (const c of data.corridors.corridors) {
-      if (targetRoute !== 'ALL' && c.routeId !== targetRoute) continue;
+      if (!matchesRouteFilter(c.routeId, targetRoute)) continue;
       const m = c.merc;
       for (let i = 0; i < m.length; i += 4) {
         const lon = mercToLon(m[i]);
@@ -398,21 +436,54 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  const selectRouteFilter = (next: RouteId | 'ALL') => {
-    routeFilter = next;
+  const toggleTransitMode = (mode: TransitMode | 'ALL') => {
+    focusedRouteId = null;
+    if (selectedRouteDetailsId) {
+      selectedRouteDetailsId = null;
+      routeDetailsNeedsFreshFrame = false;
+      shell.hideCallout();
+    }
     if (followTripId) {
       followTripId = null;
       mapHandle?.setFollowLock(false);
     }
+
+    if (mode === 'ALL') {
+      selectedModes = [...TRANSIT_MODES];
+    } else if (selectedModes.includes(mode)) {
+      const remaining = selectedModes.filter((m) => m !== mode);
+      // Never leave 0 modes selected — deselecting the last active mode resets to all 3
+      selectedModes = remaining.length === 0 ? [...TRANSIT_MODES] : remaining;
+    } else {
+      selectedModes = [...selectedModes, mode];
+    }
+
+    saveSelectedModes(selectedModes);
+    const effective = getActiveRouteFilter();
+    shell.setSelectedModes(selectedModes);
+    shell.setRouteFilter('ALL');
+    mapHandle?.setRouteFilter(effective);
+    fitRouteInViewport(effective, Boolean(selectedStationId || selectedTrainTripId || selectedLaneId || selectedWalkId));
+    requestTick();
+  };
+
+  const selectRouteFilter = (next: RouteId | 'ALL') => {
+    focusedRouteId = next === 'ALL' ? null : next;
+    if (followTripId) {
+      followTripId = null;
+      mapHandle?.setFollowLock(false);
+    }
+    saveSelectedModes(selectedModes);
+    const effective = getActiveRouteFilter();
     shell.setRouteFilter(next);
-    mapHandle?.setRouteFilter(next);
+    mapHandle?.setRouteFilter(effective);
     if (next === 'ALL') {
       if (selectedRouteDetailsId) {
         selectedRouteDetailsId = null;
         routeDetailsNeedsFreshFrame = false;
         shell.hideCallout();
       }
-      fitRouteInViewport('ALL', Boolean(selectedStationId || selectedTrainTripId || selectedLaneId));
+      fitRouteInViewport(effective, Boolean(selectedStationId || selectedTrainTripId || selectedLaneId || selectedWalkId));
     } else {
       routeDetailsNeedsFreshFrame = true;
       openRouteDetails(next);
@@ -482,6 +553,9 @@ async function bootstrap(): Promise<void> {
         else if (selectedStationId) openStationById(selectedStationId, false);
         else if (selectedBoardCode && selectedLaneId) openBoardLane(selectedBoardCode, selectedLaneId);
         else if (selectedRouteDetailsId) openRouteDetails(selectedRouteDetailsId);
+      },
+      onModeToggle(mode) {
+        toggleTransitMode(mode);
       },
       onRouteFilterChange(next) {
         selectRouteFilter(next);
@@ -567,6 +641,7 @@ async function bootstrap(): Promise<void> {
     },
   });
   shell.setPlaying(isPlaying);
+  shell.setSelectedModes(selectedModes);
   welcomeModal.open(false);
   if (!welcomeModal.isOpen()) {
     maybeShowWeekendWarning();
@@ -624,7 +699,7 @@ async function bootstrap(): Promise<void> {
       if (zoom >= 15.6) {
         for (const board of data.boards.boards) {
           for (const lane of board.lanes) {
-            if (routeFilter !== 'ALL' && lane.routeId !== routeFilter) continue;
+            if (!matchesRouteFilter(lane.routeId, getActiveRouteFilter())) continue;
             for (const seg of lane.segments) {
               for (let i = 0; i < seg.merc.length - 2; i += 2) {
                 const ax = seg.merc[i], ay = seg.merc[i + 1];
@@ -674,6 +749,7 @@ async function bootstrap(): Promise<void> {
       shell.updateDisclaimers(kpbInView);
     },
   });
+  mapHandle.setRouteFilter(getActiveRouteFilter());
 
   // Privacy-first coarse IP network location (never asks for GPS permission!):
   // If user's network resolves inside Jabodetabek KRL coverage and they haven't moved the map yet,
@@ -811,7 +887,7 @@ async function bootstrap(): Promise<void> {
     }
     workerBusy = true;
     pendingTick = false;
-    worker.postMessage({ type: 'tick', serviceSeconds, routeFilter });
+    worker.postMessage({ type: 'tick', serviceSeconds, routeFilter: getActiveRouteFilter() });
   }
 
   worker.onmessage = (event: MessageEvent<{ type: string; frame?: SimulationFrame }>) => {

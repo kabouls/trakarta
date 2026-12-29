@@ -1,6 +1,8 @@
 import {
+  getRouteMode,
   ROUTE_COLORS,
   ROUTE_ORDER,
+  TRANSIT_MODES,
   type ActiveTrainMeta,
   type BoardLane,
   type Locale,
@@ -8,6 +10,7 @@ import {
   type SimulationFrame,
   type StationBoard,
   type StationInfo,
+  type TransitMode,
 } from '../data/types.js';
 import { pickStationFact } from '../data/station-facts.js';
 import {
@@ -35,6 +38,23 @@ import {
 import { NotificationCenter } from './notifications.js';
 import { renderCrowdBadge, renderCrowdPrompt } from './crowd-widget.js';
 
+const MODE_LOGO_SVGS: Record<TransitMode, string> = {
+  // KAI Commuter Line: red sweeping C with golden-yellow inner tip wedge
+  KRL: `<svg class="mode-logo-svg" width="18" height="16" viewBox="0 0 28 24" fill="none" aria-hidden="true"><path d="M23.5 3.4C14.2 2.4 5.2 7.2 3.1 14.3c-1.8 6 2.8 8.6 10.2 8.4 3.4-.1 6.7-.8 9.2-2l1.6-4.7c-2.8 1.2-6 1.9-9.1 1.8-4.5-.1-7.2-1.8-6-5.6 1.2-3.7 5.5-5.8 10.6-5.9l3.9-2.9z" fill="#E31E24"/><path d="M18.6 7.9L24.8 3.3l-1.5 5.4c-1.5-.5-3.1-.8-4.7-.8z" fill="#FDB913"/></svg>`,
+  // MRT Jakarta: italicized blue M + green J emblem
+  MRT: `<svg class="mode-logo-svg" width="20" height="16" viewBox="0 0 36 24" fill="none" aria-hidden="true"><path d="M3.2 21.5L7.1 7.2C8.1 3.5 11.1 2 14.3 2c3.2 0 5.1 2 4.3 5.2l-2.8 10.1c-.2.9.3 1.4 1.1 1.4.8 0 1.4-.5 1.7-1.4l2.9-10.1C22.5 3.5 25.5 2 28.7 2c3.2 0 5.1 2 4.2 5.2l-2 7.2h-4.7l1.8-6.4c.2-.9-.3-1.4-1.1-1.4-.8 0-1.4.5-1.7 1.4l-2.9 10.1C21.3 21.8 18.3 23.3 15.1 23.3c-3.2 0-5.1-2-4.3-5.2l2.8-10.1c.2-.9-.3-1.4-1.1-1.4-.8 0-1.4.5-1.7 1.4L7.8 21.5H3.2z" fill="#0B63CE"/><path d="M24.2 15.9h4.7l-.5 1.8c-.2.9.3 1.4 1.1 1.4.8 0 1.4-.5 1.7-1.4L34.7 2.5h4.7l-3.8 13.8c-1.1 4-4.1 6-7.6 6-3.7 0-5.7-2.4-4.7-6.1l.9-.3z" transform="translate(-5.2 0)" fill="#48B42D"/></svg>`,
+  // LRT: sweeping red infinity ribbon emblem
+  LRT: `<svg class="mode-logo-svg" width="21" height="15" viewBox="0 0 36 22" fill="none" aria-hidden="true"><path d="M10.2 16.8c-3.5 0-6.2-2.2-6.2-5.4 0-3.7 3-6.5 6.8-6.5 3.5 0 5.9 2.3 8.5 6.1 2.2 3.2 4.5 5.4 7.7 5.4 2.4 0 4.2-1.4 4.2-3.8 0-2.6-2.1-5.2-5.5-5.2-2 0-3.8.8-5.3 2.1l-1.4-2.1c1.9-2 4.4-3.3 7.5-3.3 4.8 0 8.5 3.5 8.5 8.5 0 4.4-3.1 7.2-7.4 7.2-4.4 0-7.5-2.7-10.4-7.1-2.1-3.1-3.9-4.9-6.6-4.9-2.2 0-3.9 1.5-3.9 3.6 0 1.8 1.4 3.1 3.3 3.1 1.5 0 2.7-.6 3.7-1.7l1.6 2.1c-1.4 1.2-3.2 1.9-5.1 1.9z" fill="#E11D0C"/></svg>`,
+};
+const MODE_PLUS_SVG = `<svg class="mode-toggle-svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
+const MODE_MINUS_SVG = `<svg class="mode-toggle-svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
+
+const MODE_MAJOR_STATION_IDS: Record<TransitMode, readonly string[]> = {
+  KRL: ['MRI', 'THB', 'DU', 'JAKK', 'CTA', 'JNG', 'KPB'],
+  MRT: ['MRT_DKA', 'MRT_BHI', 'MRT_BLM', 'MRT_LBB'],
+  LRT: ['LRT_DKA', 'LRT_CWG', 'LRT_CKK', 'LRT_HLM', 'LRJ_VLD', 'LRJ_MRI'],
+};
+
 const WALK_SVG = `<svg class="walk-svg-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="1.8"/><path d="M13 8l-2.5 5 3.5 3v5"/><path d="M10.5 13L8 21"/><path d="M10 9.5l3-1.5 3 2.5"/></svg>`;
 const WALK_SVG_LG = `<svg class="walk-svg-icon" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13" cy="4" r="1.8"/><path d="M13 8l-2.5 5 3.5 3v5"/><path d="M10.5 13L8 21"/><path d="M10 9.5l3-1.5 3 2.5"/></svg>`;
 const SWAP_SVG = `<svg class="walk-svg-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 16l-4-4 4-4"/><path d="M3 12h18"/><path d="M17 8l4 4-4 4"/></svg>`;
@@ -56,6 +76,7 @@ export type SidebarTab = 'overview' | 'journey' | 'sources';
 
 export interface ShellCallbacks {
   onLocaleChange: (locale: Locale) => void;
+  onModeToggle: (mode: TransitMode | 'ALL') => void;
   onRouteFilterChange: (filter: RouteId | 'ALL') => void;
   onToggleSimMode: (enabled: boolean) => void;
   onPlayPause: () => void;
@@ -96,7 +117,9 @@ const MAX_RECENT_HISTORY = 3;
 export class TrakartaShell {
   private locale: Locale;
   private activeTab: SidebarTab = 'overview';
+  private selectedModes: TransitMode[] = [...TRANSIT_MODES];
   private routeFilter: RouteId | 'ALL' = 'ALL';
+  private latestRouteCounts: Partial<Record<RouteId, number>> = {};
   private simMode = false;
   private isPlaying = true;
   private speed = 1;
@@ -337,6 +360,14 @@ export class TrakartaShell {
     }
   }
 
+  public setSelectedModes(modes: readonly TransitMode[]): void {
+    this.selectedModes = [...modes];
+    this.renderModePills();
+    if (this.activeTab === 'overview') {
+      this.renderStaticChrome();
+    }
+  }
+
   public setRouteFilter(filter: RouteId | 'ALL'): void {
     this.routeFilter = filter;
     this.syncRouteFilterUI();
@@ -374,6 +405,7 @@ export class TrakartaShell {
       this.timeSliderEl.value = String(mins);
     }
     for (const r of ROUTE_ORDER) {
+      this.latestRouteCounts[r] = frame.routeCounts[r] ?? 0;
       const el = this.routeCountEls.get(r);
       if (el) el.textContent = String(frame.routeCounts[r] ?? 0);
     }
@@ -1651,53 +1683,40 @@ export class TrakartaShell {
     return closeBtn;
   }
 
+  private renderModePills(): void {
+    const isAll = this.selectedModes.length >= TRANSIT_MODES.length || this.selectedModes.length === 0;
+    this.routePillsEl.innerHTML = '';
+
+    const MODE_TITLES: Record<TransitMode, string> = {
+      KRL: 'KRL Commuter Line',
+      MRT: 'MRT Jakarta',
+      LRT: 'LRT Jabodebek & LRT Jakarta',
+    };
+
+    for (const mode of TRANSIT_MODES) {
+      const active = isAll || this.selectedModes.includes(mode);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `route-pill mode-pill${active ? ' is-active' : ''}`;
+      btn.dataset.mode = mode;
+      btn.title = MODE_TITLES[mode];
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      btn.innerHTML = MODE_LOGO_SVGS[mode];
+      const lbl = document.createElement('span');
+      lbl.className = 'mode-pill-label';
+      lbl.textContent = mode;
+      btn.append(lbl);
+      btn.insertAdjacentHTML('beforeend', active ? MODE_MINUS_SVG : MODE_PLUS_SVG);
+      btn.addEventListener('click', () => this.callbacks.onModeToggle(mode));
+      this.routePillsEl.append(btn);
+    }
+  }
+
   private renderStaticChrome(): void {
     const str = t(this.locale);
 
-    // 1. Top route filter pills
-    this.routePillsEl.innerHTML = '';
-    const allBtn = document.createElement('button');
-    allBtn.type = 'button';
-    allBtn.className = `route-pill${this.routeFilter === 'ALL' ? ' is-active' : ''}`;
-    allBtn.dataset.route = 'ALL';
-    allBtn.textContent = str.allRoutes;
-    allBtn.addEventListener('click', () => this.callbacks.onRouteFilterChange('ALL'));
-    this.routePillsEl.append(allBtn);
-
-    const ROUTE_SHORT: Record<RouteId, string> = {
-      BOGOR: 'BGR',
-      CIKARANG: 'CKR',
-      RANGKASBITUNG: 'RKB',
-      TANGERANG: 'TNG',
-      TANJUNGPRIUK: 'TJP',
-      MRT_NS: 'MRT',
-      LRT_CB: 'CB',
-      LRT_BK: 'BK',
-      LRT_JKT: 'LRTJ',
-    };
-
-    for (const r of ROUTE_ORDER) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `route-pill${this.routeFilter === r ? ' is-active' : ''}${r === 'MRT_NS' ? ' is-mrt' : ''}`;
-      btn.dataset.route = r;
-      btn.title = str.routes[r];
-      const dot = document.createElement('span');
-      dot.className = 'route-dot';
-      dot.style.background =
-        r === 'MRT_NS'
-          ? 'linear-gradient(135deg, #0f172a 0%, #64748b 52%, #e2e8f0 100%)'
-          : ROUTE_COLORS[r];
-      const fullSpan = document.createElement('span');
-      fullSpan.className = 'route-pill-full';
-      fullSpan.textContent = str.routes[r];
-      const shortSpan = document.createElement('span');
-      shortSpan.className = 'route-pill-short';
-      shortSpan.textContent = ROUTE_SHORT[r];
-      btn.append(dot, fullSpan, shortSpan);
-      btn.addEventListener('click', () => this.callbacks.onRouteFilterChange(r));
-      this.routePillsEl.append(btn);
-    }
+    // 1. Top mode filter pills (Semua, KRL, MRT, LRT + multi-select clear)
+    this.renderModePills();
 
     // 2. Sidebar / Mobile GPU bottom sheet
     this.sidebarEl.innerHTML = '';
@@ -2018,45 +2037,112 @@ export class TrakartaShell {
       body.append(banner);
     }
 
-    const linesLabel = document.createElement('div');
-    linesLabel.className = 'section-label';
-    linesLabel.textContent = str.fiveLines;
+    const activeModes: readonly TransitMode[] =
+      this.selectedModes.length > 0 ? this.selectedModes : TRANSIT_MODES;
+    const isId = this.locale === 'id';
+    const MODE_GROUP_NAMES: Record<TransitMode, string> = {
+      KRL: 'KRL Commuter Line',
+      MRT: 'MRT Jakarta',
+      LRT: isId ? 'LRT Jabodebek & LRT Jakarta' : 'LRT Jabodebek & LRT Jakarta',
+    };
 
-    const routeList = document.createElement('div');
-    routeList.className = 'route-list';
-    for (const r of ROUTE_ORDER) {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = `route-card${this.routeFilter === r ? ' is-selected' : ''}`;
-      card.dataset.route = r;
-      card.style.setProperty('--accent', ROUTE_COLORS[r]);
-      const name = document.createElement('span');
-      name.className = 'route-card-name';
-      name.textContent = str.routes[r];
-      const count = document.createElement('span');
-      count.className = 'route-card-count';
-      count.textContent = '0';
-      this.routeCountEls.set(r, count);
-      card.append(name, count);
-      card.addEventListener('click', () => {
-        this.callbacks.onRouteFilterChange(this.routeFilter === r ? 'ALL' : r);
-      });
-      routeList.append(card);
+    this.routeCountEls.clear();
+    const stById = new Map(this.stations.map((s) => [s.id, s]));
+
+    for (const mode of activeModes) {
+      const modeRoutes = ROUTE_ORDER.filter((r) => getRouteMode(r) === mode);
+      const groupWrap = document.createElement('div');
+      groupWrap.className = 'overview-mode-group';
+
+      const groupHead = document.createElement('div');
+      groupHead.className = 'overview-mode-head';
+      groupHead.innerHTML = MODE_LOGO_SVGS[mode];
+      const groupTitle = document.createElement('span');
+      groupTitle.textContent = MODE_GROUP_NAMES[mode];
+      groupHead.append(groupTitle);
+      groupWrap.append(groupHead);
+
+      const routeList = document.createElement('div');
+      routeList.className = 'route-list';
+      for (const r of modeRoutes) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `route-card${this.routeFilter === r ? ' is-selected' : ''}`;
+        card.dataset.route = r;
+        card.style.setProperty('--accent', ROUTE_COLORS[r]);
+        const name = document.createElement('span');
+        name.className = 'route-card-name';
+        name.textContent = str.routes[r];
+        const count = document.createElement('span');
+        count.className = 'route-card-count';
+        count.textContent = String(this.latestRouteCounts[r] ?? 0);
+        this.routeCountEls.set(r, count);
+        card.append(name, count);
+        card.addEventListener('click', () => {
+          this.callbacks.onRouteFilterChange(this.routeFilter === r ? 'ALL' : r);
+        });
+        routeList.append(card);
+      }
+      groupWrap.append(routeList);
+
+      const majorIds = MODE_MAJOR_STATION_IDS[mode];
+      const majorStations = majorIds
+        .map((id) => stById.get(id))
+        .filter((s): s is StationInfo => Boolean(s));
+      if (majorStations.length > 0) {
+        const subLbl = document.createElement('div');
+        subLbl.className = 'overview-sub-label';
+        subLbl.textContent =
+          mode === 'KRL'
+            ? str.topStations
+            : isId
+              ? `Stasiun utama ${mode}`
+              : `Key ${mode} stations`;
+        const stList = document.createElement('div');
+        stList.className = 'station-list';
+        for (const st of majorStations) {
+          stList.append(this.makeOverviewStationRow(st));
+        }
+        groupWrap.append(subLbl, stList);
+      }
+
+      body.append(groupWrap);
     }
-
-    const stLabel = document.createElement('div');
-    stLabel.className = 'section-label';
-    stLabel.textContent = str.topStations;
-
-    this.stationListEl = document.createElement('div');
-    this.stationListEl.className = 'station-list';
-    this.renderStationList('');
 
     const note = document.createElement('div');
     note.className = 'provenance-note';
     note.textContent = str.provenanceNote;
+    body.append(note);
+  }
 
-    body.append(linesLabel, routeList, stLabel, this.stationListEl, note);
+  private makeOverviewStationRow(st: StationInfo): HTMLButtonElement {
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'station-row';
+    const left = document.createElement('div');
+    left.className = 'station-row-left';
+    const name = document.createElement('span');
+    name.className = 'station-row-name';
+    name.textContent = st.name;
+    const dots = document.createElement('span');
+    dots.className = 'station-row-dots';
+    for (const r of st.routes) {
+      const d = document.createElement('span');
+      d.className = 'route-dot';
+      d.style.background = ROUTE_COLORS[r];
+      dots.append(d);
+    }
+    left.append(createSquircleIcon('station', ROUTE_COLORS[st.routes[0] || 'BOGOR'], 'sm'), name, dots);
+    const meta = document.createElement('span');
+    meta.className = 'station-row-meta';
+    meta.textContent = st.id;
+    row.append(left, meta);
+    row.addEventListener('click', () => {
+      this.sheetExpanded = false;
+      this.sidebarEl.classList.remove('is-expanded');
+      this.callbacks.onSelectStation(st);
+    });
+    return row;
   }
 
   private renderJourneyTab(body: HTMLElement): void {
@@ -2559,9 +2645,6 @@ export class TrakartaShell {
   }
 
   private syncRouteFilterUI(): void {
-    this.routePillsEl.querySelectorAll<HTMLButtonElement>('.route-pill').forEach((btn) => {
-      btn.classList.toggle('is-active', btn.dataset.route === this.routeFilter);
-    });
     this.sidebarEl.querySelectorAll<HTMLButtonElement>('.route-card').forEach((card) => {
       card.classList.toggle('is-selected', card.dataset.route === this.routeFilter);
     });

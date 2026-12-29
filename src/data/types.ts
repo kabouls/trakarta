@@ -11,6 +11,39 @@ export type RouteId =
   | 'LRT_BK'
   | 'LRT_JKT';
 
+export type TransitMode = 'KRL' | 'MRT' | 'LRT';
+
+export const TRANSIT_MODES: readonly TransitMode[] = ['KRL', 'MRT', 'LRT'] as const;
+
+export function getRouteMode(routeId: RouteId): TransitMode {
+  if (routeId === 'MRT_NS') return 'MRT';
+  if (routeId === 'LRT_CB' || routeId === 'LRT_BK' || routeId === 'LRT_JKT') return 'LRT';
+  return 'KRL';
+}
+
+export type RouteFilterSpec = 'ALL' | RouteId | readonly TransitMode[];
+
+export function isAllRouteFilter(filter: RouteFilterSpec): boolean {
+  if (filter === 'ALL') return true;
+  if (Array.isArray(filter)) {
+    return filter.length === 0 || filter.length >= TRANSIT_MODES.length;
+  }
+  return false;
+}
+
+export function matchesRouteFilter(routeId: RouteId, filter: RouteFilterSpec): boolean {
+  if (filter === 'ALL') return true;
+  if (typeof filter === 'string') return routeId === filter;
+  if (filter.length === 0 || filter.length >= TRANSIT_MODES.length) return true;
+  return filter.includes(getRouteMode(routeId));
+}
+
+export function routeFilterKey(filter: RouteFilterSpec): string {
+  if (filter === 'ALL') return 'ALL';
+  if (typeof filter === 'string') return filter;
+  return [...filter].sort().join(',');
+}
+
 export const ROUTE_ORDER: readonly RouteId[] = [
   'BOGOR',
   'CIKARANG',

@@ -1,13 +1,21 @@
 import maplibregl from 'maplibre-gl';
 import { getCrowdMeta, type CrowdSnapshot, type ServiceAlert } from '../data/live-feed.js';
 import { pedestrianTransfersToGeoJson } from '../data/pedestrian-transfers.js';
-import type { BoardsAsset, CorridorsAsset, Locale, RouteId, StationsAsset } from '../data/types.js';
+import {
+  getRouteMode,
+  isAllRouteFilter,
+  type BoardsAsset,
+  type CorridorsAsset,
+  type Locale,
+  type RouteFilterSpec,
+  type StationsAsset,
+} from '../data/types.js';
 import { RailWebGLLayer } from './rail-webgl-layer.js';
 
 export interface TrakartaMapHandle {
   map: maplibregl.Map;
   railLayer: RailWebGLLayer;
-  setRouteFilter: (filter: RouteId | 'ALL') => void;
+  setRouteFilter: (filter: RouteFilterSpec) => void;
   setSelectedStation: (stationId: string | null) => void;
   setSelectedPedestrianTransfer: (transferId: string | null, stationId: string | null, locale: Locale) => void;
   setStationOverlays: (alerts: ServiceAlert[], crowd: CrowdSnapshot) => void;
@@ -53,24 +61,151 @@ export const TRANSIT_STATION_IDS = new Set([
   'LRT_DKA', 'LRT_CWG', 'LRT_CKK', 'LRJ_MRI',
 ]);
 
+function registerStationShapeIcons(map: maplibregl.Map): void {
+  const makeCanvas = (
+    shape: 'square' | 'triangle',
+    selected: boolean,
+    transit: boolean,
+    accent = '#0f172a',
+  ): ImageData => {
+    const size = 64;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    const cx = size / 2;
+    const cy = size / 2;
+    const fill = selected ? accent : '#ffffff';
+    const stroke = selected ? '#ffffff' : accent;
+    const lineW = selected ? 7.5 : transit ? 6.8 : 5.8;
+
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineW;
+
+    if (shape === 'square') {
+      const half = transit ? 21 : 17;
+      const r = transit ? 10 : 8.5;
+      const x = cx - half;
+      const y = cy - half;
+      const w = half * 2;
+      const h = half * 2;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // Smoothly rounded equilateral triangle pointing up
+      const rad = transit ? 25 : 21;
+      const pts: [number, number][] = [
+        [cx, cy - rad * 0.94],
+        [cx + rad * 1.04, cy + rad * 0.8],
+        [cx - rad * 1.04, cy + rad * 0.8],
+      ];
+      const cornerR = transit ? 9.5 : 8.0;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const pPrev = pts[(i + 2) % 3];
+        const pCur = pts[i];
+        const pNext = pts[(i + 1) % 3];
+        const v1x = pPrev[0] - pCur[0];
+        const v1y = pPrev[1] - pCur[1];
+        const l1 = Math.hypot(v1x, v1y) || 1;
+        const v2x = pNext[0] - pCur[0];
+        const v2y = pNext[1] - pCur[1];
+        const l2 = Math.hypot(v2x, v2y) || 1;
+        const ax = pCur[0] + (v1x / l1) * cornerR;
+        const ay = pCur[1] + (v1y / l1) * cornerR;
+        const bx = pCur[0] + (v2x / l2) * cornerR;
+        const by = pCur[1] + (v2y / l2) * cornerR;
+        if (i === 0) ctx.moveTo(ax, ay);
+        else ctx.lineTo(ax, ay);
+        ctx.quadraticCurveTo(pCur[0], pCur[1], bx, by);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    return ctx.getImageData(0, 0, size, size);
+  };
+
+  const specs: [string, 'square' | 'triangle', boolean, boolean, string][] = [
+    ['trakarta-mrt-sq', 'square', false, false, '#0f172a'],
+    ['trakarta-mrt-sq-t', 'square', false, true, '#0f172a'],
+    ['trakarta-mrt-sq-sel', 'square', true, false, '#0f172a'],
+    ['trakarta-mrt-sq-t-sel', 'square', true, true, '#0f172a'],
+    ['trakarta-lrt-cb', 'triangle', false, false, '#0284c7'],
+    ['trakarta-lrt-cb-t', 'triangle', false, true, '#0284c7'],
+    ['trakarta-lrt-cb-sel', 'triangle', true, false, '#0284c7'],
+    ['trakarta-lrt-cb-t-sel', 'triangle', true, true, '#0284c7'],
+    ['trakarta-lrt-bk', 'triangle', false, false, '#0d9488'],
+    ['trakarta-lrt-bk-t', 'triangle', false, true, '#0d9488'],
+    ['trakarta-lrt-bk-sel', 'triangle', true, false, '#0d9488'],
+    ['trakarta-lrt-bk-t-sel', 'triangle', true, true, '#0d9488'],
+    ['trakarta-lrt-jkt', 'triangle', false, false, '#ea580c'],
+    ['trakarta-lrt-jkt-t', 'triangle', false, true, '#ea580c'],
+    ['trakarta-lrt-jkt-sel', 'triangle', true, false, '#ea580c'],
+    ['trakarta-lrt-jkt-t-sel', 'triangle', true, true, '#ea580c'],
+  ];
+  for (const [id, shape, sel, transit, accent] of specs) {
+    if (!map.hasImage(id)) {
+      map.addImage(id, makeCanvas(shape, sel, transit, accent), { pixelRatio: 2 });
+    }
+  }
+}
+
 function stationsToGeoJson(stations: StationsAsset): GeoJSON.FeatureCollection<GeoJSON.Point> {
   return {
     type: 'FeatureCollection',
-    features: stations.stations.map((s) => ({
-      type: 'Feature',
-      properties: {
-        id: s.id,
-        name: s.name,
-        hasBoard: s.hasBoard,
-        isTransit: TRANSIT_STATION_IDS.has(s.id),
-        calls: s.calls,
-        routesCsv: s.routes.join(','),
-      },
-      geometry: {
-        type: 'Point',
-        coordinates: [s.lon, s.lat],
-      },
-    })),
+    features: stations.stations.map((s) => {
+      const primaryRoute = s.routes[0];
+      const primaryMode = primaryRoute ? getRouteMode(primaryRoute) : 'KRL';
+      const isTransit = TRANSIT_STATION_IDS.has(s.id);
+      let shapeIcon = '';
+      let transitTextColor = '#0f172a';
+      if (primaryMode === 'MRT') {
+        shapeIcon = isTransit ? 'trakarta-mrt-sq-t' : 'trakarta-mrt-sq';
+      } else if (primaryMode === 'LRT') {
+        const key =
+          primaryRoute === 'LRT_JKT' ? 'jkt' : primaryRoute === 'LRT_BK' ? 'bk' : 'cb';
+        shapeIcon = isTransit ? `trakarta-lrt-${key}-t` : `trakarta-lrt-${key}`;
+        transitTextColor =
+          primaryRoute === 'LRT_JKT' ? '#ea580c' : primaryRoute === 'LRT_BK' ? '#0d9488' : '#0284c7';
+      }
+      const shapeIconSel = shapeIcon ? `${shapeIcon}-sel` : '';
+
+      return {
+        type: 'Feature',
+        properties: {
+          id: s.id,
+          name: s.name,
+          hasBoard: s.hasBoard,
+          isTransit,
+          calls: s.calls,
+          routesCsv: s.routes.join(','),
+          modesCsv: [...new Set(s.routes.map((r) => getRouteMode(r)))].join(','),
+          primaryMode,
+          shapeIcon,
+          shapeIconSel,
+          transitTextColor,
+        },
+        geometry: {
+          type: 'Point',
+          coordinates: [s.lon, s.lat],
+        },
+      };
+    }),
   };
 }
 
@@ -315,12 +450,16 @@ export async function createTrakartaMap(options: {
     },
   });
 
-  // Crisp static station nodes above tracks (in deep zoom, schematic board stations move outside the tracks via TrainLabelsOverlay)
+  // Crisp static station nodes above tracks:
+  // KRL = Circle, MRT = Rounded Square, LRT = Rounded Triangle (all white fill + dark stroke so they never look like trains!)
+  registerStationShapeIcons(map);
+
   map.addLayer({
     id: 'trakarta-station-dots',
     type: 'circle',
     source: 'trakarta-stations',
     minzoom: 10.5,
+    filter: ['==', ['get', 'primaryMode'], 'KRL'],
     paint: {
       'circle-radius': [
         'interpolate',
@@ -341,7 +480,24 @@ export async function createTrakartaMap(options: {
     },
   });
 
-  // Crisp "T" letter centered inside every transit/interchange station circle
+  map.addLayer({
+    id: 'trakarta-station-shapes',
+    type: 'symbol',
+    source: 'trakarta-stations',
+    minzoom: 10.5,
+    filter: ['!=', ['get', 'primaryMode'], 'KRL'],
+    layout: {
+      'icon-image': ['get', 'shapeIcon'],
+      'icon-size': ['interpolate', ['linear'], ['zoom'], 10.5, 0.42, 14, 0.62, 17.35, 0.8],
+      'icon-allow-overlap': true,
+      'icon-ignore-placement': true,
+    },
+    paint: {
+      'icon-opacity': 1,
+    },
+  });
+
+  // Crisp "T" letter centered inside every transit/interchange station marker
   map.addLayer({
     id: 'trakarta-station-transit-t',
     type: 'symbol',
@@ -352,11 +508,12 @@ export async function createTrakartaMap(options: {
       'text-field': 'T',
       'text-font': ['Noto Sans Bold'],
       'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 7.5, 14, 10, 17.35, 11.5],
+      'text-offset': ['case', ['==', ['get', 'primaryMode'], 'LRT'], ['literal', [0, 0.14]], ['literal', [0, 0]]],
       'text-allow-overlap': true,
       'text-ignore-placement': true,
     },
     paint: {
-      'text-color': '#0f172a',
+      'text-color': ['get', 'transitTextColor'],
     },
   });
 
@@ -500,6 +657,12 @@ export async function createTrakartaMap(options: {
       options.onStationClick(id);
     }
   });
+  map.on('click', 'trakarta-station-shapes', (e) => {
+    const id = e.features?.[0]?.properties?.id;
+    if (typeof id === 'string') {
+      options.onStationClick(id);
+    }
+  });
   map.on('click', 'trakarta-station-labels', (e) => {
     const id = e.features?.[0]?.properties?.id;
     if (typeof id === 'string') {
@@ -507,7 +670,9 @@ export async function createTrakartaMap(options: {
     }
   });
   map.on('click', 'trakarta-walk-hit', (e) => {
-    const hitStations = map.queryRenderedFeatures(e.point, { layers: ['trakarta-station-dots', 'trakarta-station-labels'] });
+    const hitStations = map.queryRenderedFeatures(e.point, {
+      layers: ['trakarta-station-dots', 'trakarta-station-shapes', 'trakarta-station-labels'],
+    });
     if (hitStations.length > 0) return;
     const id = e.features?.[0]?.properties?.id;
     if (typeof id === 'string') {
@@ -527,6 +692,12 @@ export async function createTrakartaMap(options: {
   map.on('mouseleave', 'trakarta-station-dots', () => {
     map.getCanvas().style.cursor = '';
   });
+  map.on('mouseenter', 'trakarta-station-shapes', () => {
+    map.getCanvas().style.cursor = 'pointer';
+  });
+  map.on('mouseleave', 'trakarta-station-shapes', () => {
+    map.getCanvas().style.cursor = '';
+  });
   map.on('mouseenter', 'trakarta-walk-hit', () => {
     map.getCanvas().style.cursor = 'pointer';
   });
@@ -536,7 +707,7 @@ export async function createTrakartaMap(options: {
 
   map.on('click', (e) => {
     const hitInteractive = map.queryRenderedFeatures(e.point, {
-      layers: ['trakarta-station-dots', 'trakarta-station-labels', 'trakarta-walk-hit', 'trakarta-walk-label'],
+      layers: ['trakarta-station-dots', 'trakarta-station-shapes', 'trakarta-station-labels', 'trakarta-walk-hit', 'trakarta-walk-label'],
     });
     if (hitInteractive.length > 0) return;
     options.onMapClick(e.lngLat, e.point);
@@ -549,24 +720,37 @@ export async function createTrakartaMap(options: {
     return b.contains([kpb.lon, kpb.lat]);
   };
 
-  let activeRouteFilter: RouteId | 'ALL' = 'ALL';
+  let activeRouteFilter: RouteFilterSpec = 'ALL';
   let lastDeepFilterState = false;
   const applyStationLayerFilters = (deep: boolean) => {
     // Only filter out board stations in deep zoom; keep all other routes' stations gently visible at 30% opacity!
+    const krlFilter: maplibregl.FilterSpecification = deep
+      ? ['all', ['==', ['get', 'primaryMode'], 'KRL'], ['!', ['get', 'hasBoard']]]
+      : ['==', ['get', 'primaryMode'], 'KRL'];
+    const shapeFilter: maplibregl.FilterSpecification = deep
+      ? ['all', ['!=', ['get', 'primaryMode'], 'KRL'], ['!', ['get', 'hasBoard']]]
+      : ['!=', ['get', 'primaryMode'], 'KRL'];
     const deepFilter: maplibregl.FilterSpecification | null = deep ? ['!', ['get', 'hasBoard']] : null;
-    map.setFilter('trakarta-station-dots', deepFilter);
+    map.setFilter('trakarta-station-dots', krlFilter);
+    map.setFilter('trakarta-station-shapes', shapeFilter);
     map.setFilter('trakarta-station-labels', deepFilter);
     const transitFilter: maplibregl.FilterSpecification = deep
       ? ['all', ['==', ['get', 'isTransit'], true], ['!', ['get', 'hasBoard']]]
       : ['==', ['get', 'isTransit'], true];
     map.setFilter('trakarta-station-transit-t', transitFilter);
 
-    const opacityExpr: maplibregl.ExpressionSpecification | number =
-      activeRouteFilter === 'ALL'
-        ? 1.0
-        : ['case', ['in', activeRouteFilter, ['get', 'routesCsv']], 1.0, 0.3];
+    let opacityExpr: maplibregl.ExpressionSpecification | number = 1.0;
+    if (!isAllRouteFilter(activeRouteFilter)) {
+      if (typeof activeRouteFilter === 'string') {
+        opacityExpr = ['case', ['in', activeRouteFilter, ['get', 'routesCsv']], 1.0, 0.3];
+      } else {
+        const modeChecks = activeRouteFilter.map((m) => ['in', m, ['get', 'modesCsv']]);
+        opacityExpr = ['case', ['any', ...modeChecks], 1.0, 0.3] as unknown as maplibregl.ExpressionSpecification;
+      }
+    }
     map.setPaintProperty('trakarta-station-dots', 'circle-opacity', opacityExpr);
     map.setPaintProperty('trakarta-station-dots', 'circle-stroke-opacity', opacityExpr);
+    map.setPaintProperty('trakarta-station-shapes', 'icon-opacity', opacityExpr);
     map.setPaintProperty('trakarta-station-labels', 'text-opacity', opacityExpr);
     map.setPaintProperty('trakarta-station-transit-t', 'text-opacity', opacityExpr);
   };
@@ -637,11 +821,17 @@ export async function createTrakartaMap(options: {
         2.6,
         ['case', ['get', 'isTransit'], 2.2, 1.5],
       ]);
+      map.setLayoutProperty('trakarta-station-shapes', 'icon-image', [
+        'case',
+        ['==', ['get', 'id'], selId],
+        ['get', 'shapeIconSel'],
+        ['get', 'shapeIcon'],
+      ]);
       map.setPaintProperty('trakarta-station-transit-t', 'text-color', [
         'case',
         ['==', ['get', 'id'], selId],
         '#ffffff',
-        '#0f172a',
+        ['get', 'transitTextColor'],
       ]);
     },
     setSelectedPedestrianTransfer(transferId: string | null, stationId: string | null, locale: Locale) {
