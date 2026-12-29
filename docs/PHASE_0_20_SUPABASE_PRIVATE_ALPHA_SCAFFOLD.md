@@ -4,7 +4,7 @@
 Supabase Free is the selected backend for private alpha. Cloudflare Pages remains the proposed static frontend host. The owner created the hosted project and supplied its non-secret Project Reference. The project dashboard reported Healthy, with no migrations applied. This is still a local configuration update only; no remote database has been accessed or modified.
 
 ## Added
-- `supabase/config.toml` bound to project ref `cudczqsjgxtsoyuxapni`, with local development defaults and Postgres 17 target.
+- `supabase/config.toml` configured for local development defaults and Postgres 17 target.
 - `.env.example` containing the known project URL and a browser-safe publishable-key placeholder.
 - `.gitignore` rules for local environment files and build output.
 - `supabase/migrations/README.md` documenting the migration safety gate.

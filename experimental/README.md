@@ -120,4 +120,4 @@ The next agent should:
 
 ## No interference with main repo
 
-All work happens under `C:\Users\iputr\Documents\trakarta-experimental`. The main Trakarta repo at `C:\Users\iputr\Documents\trakarta` is only read by `scripts/build-corridor.mjs`.
+All work happens under the experimental workspace (`trakarta-experimental/`). The reference Trakarta repo (`trakarta/`) is only read by `scripts/build-corridor.mjs`.

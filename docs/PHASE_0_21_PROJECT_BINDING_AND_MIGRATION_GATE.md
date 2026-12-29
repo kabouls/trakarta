@@ -2,8 +2,8 @@
 
 ## Project binding
 - Provider: Supabase Free
-- Project reference: `cudczqsjgxtsoyuxapni`
-- Project URL: `https://cudczqsjgxtsoyuxapni.supabase.co`
+- Project reference: `<project-ref>`
+- Project URL: `https://<project-ref>.supabase.co`
 - Dashboard-reported status at owner handoff: Healthy
 - Dashboard-reported migration count: none
 - Dashboard-reported backups: none
