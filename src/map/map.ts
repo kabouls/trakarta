@@ -140,6 +140,7 @@ export async function createTrakartaMap(options: {
     compassBtn.title = 'Reset Utara ke atas / Reset North to top';
     compassBtn.setAttribute('aria-label', 'Reset Utara ke atas / Reset North to top');
   };
+  map.on('move', syncCompassVisibility);
   map.on('rotate', syncCompassVisibility);
   map.on('pitch', syncCompassVisibility);
   map.on('moveend', syncCompassVisibility);
