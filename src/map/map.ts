@@ -127,9 +127,23 @@ export async function createTrakartaMap(options: {
   map.scrollZoom.setWheelZoomRate(1 / 420);
   map.scrollZoom.setZoomRate(1 / 110);
 
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false, showZoom: true }), 'top-right');
+  map.addControl(new maplibregl.NavigationControl({ showCompass: true, showZoom: true, visualizePitch: false }), 'top-right');
   map.addControl(new maplibregl.ScaleControl({ maxWidth: 90, unit: 'metric' }), 'bottom-right');
   map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+
+  // Show the North-reset compass button ONLY when the map is rotated/tilted away from North = top
+  const syncCompassVisibility = () => {
+    const compassBtn = map.getContainer().querySelector<HTMLButtonElement>('.maplibregl-ctrl-compass');
+    if (!compassBtn) return;
+    const isRotated = Math.abs(map.getBearing()) >= 0.5 || Math.abs(map.getPitch()) >= 0.5;
+    compassBtn.classList.toggle('is-rotated', isRotated);
+    compassBtn.title = 'Reset Utara ke atas / Reset North to top';
+    compassBtn.setAttribute('aria-label', 'Reset Utara ke atas / Reset North to top');
+  };
+  map.on('rotate', syncCompassVisibility);
+  map.on('pitch', syncCompassVisibility);
+  map.on('moveend', syncCompassVisibility);
+  requestAnimationFrame(syncCompassVisibility);
 
   // Keep compact attribution collapsed initially on mobile so it never obstructs the map center
   const collapseMobileAttribution = () => {

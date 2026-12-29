@@ -2830,3 +2830,12 @@ select:focus-visible {
   line-height: 1.35;
   color: #64748B;
 }
+
+
+/* ── Auto-show North-reset compass button only when map is rotated ── */
+.maplibregl-ctrl-compass {
+  display: none !important;
+}
+.maplibregl-ctrl-compass.is-rotated {
+  display: block !important;
+}
