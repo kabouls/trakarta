@@ -134,7 +134,11 @@ describe('Trakarta v2 ScheduleEngine & curved per-car simulation', () => {
     const totalConnectors = boards.boards.reduce((sum, b) => sum + b.connectors.length, 0);
     const totalDeepLaneRuns = corridors.corridors.reduce((sum, c) => sum + (c.deepLaneRuns?.length ?? 0), 0);
 
-    expect(mri?.lanes.length).toBe(8);
+    const mriKrlLanes = mri?.lanes.filter((l) => l.routeId !== 'BASOETTA') ?? [];
+    const mriBstLanes = mri?.lanes.filter((l) => l.routeId === 'BASOETTA') ?? [];
+    expect(mriKrlLanes.length).toBe(8);
+    expect(mriBstLanes.length).toBe(2);
+    expect(mri?.lanes.length).toBe(10);
     expect(mri?.connectors.length).toBeGreaterThanOrEqual(8);
     expect(jakk?.lanes.some((l) => l.id.startsWith('JAKK-FOREIGN-CKR'))).toBe(true);
     expect(kpb?.lanes.length).toBe(0);

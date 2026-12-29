@@ -204,6 +204,16 @@ float sdRoundedBox(vec2 p, vec2 b, float r) {
   return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
 
+float sdUnevenCapsule(vec2 p, float r1, float r2, float h) {
+  p.x = abs(p.x);
+  float b = (r1 - r2) / h;
+  float a = sqrt(max(0.0, 1.0 - b * b));
+  float k = dot(p, vec2(-b, a));
+  if (k < 0.0) return length(p) - r1;
+  if (k > a * h) return length(p - vec2(0.0, h)) - r2;
+  return dot(p, vec2(a, b)) - r1;
+}
+
 void main() {
   float totalLen = v_params.x;
   float halfWid = v_params.y;
@@ -225,9 +235,22 @@ void main() {
   float noseMask = 0.0;
 
   if (mode < 0.5) {
-    // Smoothly morphed overview circular dot (when 1:1 physical length <= 2 * halfWid)
-    d = length(v_uv) - halfWid;
-    outlineW = isTapered > 0.5 ? 2.0 : 1.7;
+    // Far-zoom mode-coded train markers:
+    //   KRL = Rounded Square, MRT = Sleek rounded bullet pointing in operating direction (+X), LRT = Circle
+    if (isMrt > 0.5) {
+      float rRear = halfWid * 0.72;
+      float rNose = halfWid * 0.28;
+      float hLen = halfWid * 1.02;
+      d = sdUnevenCapsule(vec2(v_uv.y, v_uv.x + hLen * 0.36), rRear, rNose, hLen);
+      outlineW = 1.85;
+    } else if (isLrt > 0.5) {
+      d = length(v_uv) - halfWid;
+      outlineW = 1.85;
+    } else {
+      float sqHalf = halfWid * 0.86;
+      d = sdRoundedBox(v_uv, vec2(sqHalf, sqHalf), sqHalf * 0.34);
+      outlineW = 1.7;
+    }
     chevX = v_uv.x;
   } else if (mode < 1.5) {
     // Non-deep zoom: 1:1 physical-length singular smooth curved capsule
@@ -700,6 +723,8 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
   private focusedRouteId: RouteId | null = null;
   private selectedTrailMerc: number[] | null = null;
   private activeStationRoutes: Record<string, boolean> = {};
+  private basoettaOperational = false;
+  private activeStatusSignature = '';
   private latestFrame: SimulationFrame | null = null;
   private startTimeMs = performance.now();
   private deepDirty = true;
@@ -740,6 +765,24 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     this.map?.triggerRepaint();
   }
 
+  private isBasoettaExplicitlyFocused(): boolean {
+    if (this.routeFilter === 'BASOETTA') return true;
+    if (
+      Array.isArray(this.routeFilter) &&
+      this.routeFilter.length === 1 &&
+      this.routeFilter[0] === 'BASOETTA'
+    ) {
+      return true;
+    }
+    if (this.focusedRouteId === 'BASOETTA') return true;
+    if (this.selectedBoardCode && this.selectedLaneId) {
+      const board = this.boardsAsset.boards.find((b) => b.code === this.selectedBoardCode);
+      const lane = board?.lanes.find((l) => l.id === this.selectedLaneId);
+      if (lane?.routeId === 'BASOETTA') return true;
+    }
+    return false;
+  }
+
   public setSelectedLane(boardCode: string | null, laneId: string | null): void {
     if (this.selectedBoardCode === boardCode && this.selectedLaneId === laneId) return;
     this.selectedBoardCode = boardCode;
@@ -747,6 +790,7 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     this.selectedDirty = true;
     this.deepDirty = true; // switch gradients off/on cleanly for focus mode
     this.trainsDirty = true;
+    this.rebuildOverviewBuffer();
     this.map?.triggerRepaint();
   }
 
@@ -757,6 +801,7 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     this.focusedRouteId = routeId;
     this.deepDirty = true;
     this.trainsDirty = true;
+    this.rebuildOverviewBuffer();
     this.map?.triggerRepaint();
   }
 
@@ -768,11 +813,19 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
 
   public updateFrame(frame: SimulationFrame): void {
     this.latestFrame = frame;
-    const prevKeys = Object.keys(this.activeStationRoutes).length;
-    const nextKeys = Object.keys(frame.activeStationRoutes).length;
-    if (prevKeys !== nextKeys) {
+    const anyActiveBasoetta =
+      Boolean(frame.activeStationRoutes['BST|BASOETTA']) ||
+      Boolean(frame.activeStationRoutes['BPR|BASOETTA']) ||
+      Boolean(frame.activeStationRoutes['DU|BASOETTA']) ||
+      Boolean(frame.activeStationRoutes['MRI|BASOETTA']);
+    const nextBasoettaOp = (frame.routeCounts.BASOETTA ?? 0) > 0 || anyActiveBasoetta;
+    const nextSig = `${Object.keys(frame.activeStationRoutes).length}:${nextBasoettaOp ? 1 : 0}:${frame.activeStationRoutes['BST|BASOETTA'] ? 1 : 0}${frame.activeStationRoutes['BPR|BASOETTA'] ? 1 : 0}${frame.activeStationRoutes['DU|BASOETTA'] ? 1 : 0}${frame.activeStationRoutes['MRI|BASOETTA'] ? 1 : 0}`;
+    if (nextSig !== this.activeStatusSignature) {
+      this.activeStatusSignature = nextSig;
       this.activeStationRoutes = frame.activeStationRoutes;
+      this.basoettaOperational = nextBasoettaOp;
       this.deepDirty = true;
+      this.rebuildOverviewBuffer();
     }
     this.trainsDirty = true;
     this.map?.triggerRepaint();
@@ -876,44 +929,79 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     if (!gl || !this.overviewVbo || !this.overviewDimVbo) return;
     const activeVerts: number[] = [];
     const dimVerts: number[] = [];
+    const basoettaFocused = this.isBasoettaExplicitlyFocused();
+    const basoettaEnabled = matchesRouteFilter('BASOETTA', this.routeFilter);
+    const basoettaActiveNow = basoettaEnabled && this.basoettaOperational;
+    const basoettaSpurNear = Boolean(
+      this.activeStationRoutes['BST|BASOETTA'] || this.activeStationRoutes['BPR|BASOETTA'],
+    );
 
     const pushCorridors = (target: number[], wantActive: boolean) => {
       for (const c of this.corridorsAsset.corridors) {
-        const isAct = matchesRouteFilter(c.routeId, this.routeFilter);
+        let isAct = matchesRouteFilter(c.routeId, this.routeFilter);
+        if (c.routeId === 'BASOETTA') {
+          if (c.corridorKind === 'shared-krl') {
+            // Never paint over KRL shared tracks unless Basoetta is specifically selected/focused
+            if (!basoettaFocused) continue;
+            isAct = true;
+          } else {
+            // Dedicated airport spur: barely visible when OFF or nothing operational
+            isAct = basoettaFocused || basoettaActiveNow;
+          }
+        }
         if (isAct !== wantActive) continue;
         if (c.corridorKind === 'underground') continue; // underground tunnel renders with subtle hollow/dashed walls instead of solid white viaduct casing
         const casingRgb: [number, number, number] = c.routeId === 'MRT_NS' ? [0.94, 0.96, 0.98] : [1, 1, 1];
         pushRibbon(target, c.merc, casingRgb, -3.9, 0);
       }
       for (const c of this.corridorsAsset.corridors) {
-        const isAct = matchesRouteFilter(c.routeId, this.routeFilter);
+        let isAct = matchesRouteFilter(c.routeId, this.routeFilter);
+        let style = c.corridorKind === 'underground' ? 6 : c.singleTrack ? 1 : 0;
+        if (c.routeId === 'BASOETTA') {
+          if (c.corridorKind === 'shared-krl') {
+            if (!basoettaFocused) continue;
+            isAct = true;
+            style = this.basoettaOperational ? 0 : 1;
+          } else {
+            isAct = basoettaFocused || basoettaActiveNow;
+            // Dedicated spur: solid if <=30m away, dashed if >30m away
+            style = isAct ? (basoettaSpurNear ? 0 : 1) : 0;
+          }
+        }
         if (isAct !== wantActive) continue;
         const isUnderground = c.corridorKind === 'underground';
         const baseRgb = ROUTE_RGB[c.routeId];
         const isLrt = c.routeId === 'LRT_CB' || c.routeId === 'LRT_BK' || c.routeId === 'LRT_JKT';
+        const isBasoetta = c.routeId === 'BASOETTA';
         const softRgb: [number, number, number] =
           c.routeId === 'MRT_NS'
             ? (isUnderground ? [0.44, 0.48, 0.56] : [0.62, 0.65, 0.70])
-            : isLrt
-              ? [
-                  baseRgb[0] * 0.40 + 0.60,
-                  baseRgb[1] * 0.40 + 0.60,
-                  baseRgb[2] * 0.40 + 0.60,
-                ]
-              : [
-                  baseRgb[0] * 0.6 + 0.4,
-                  baseRgb[1] * 0.6 + 0.4,
-                  baseRgb[2] * 0.6 + 0.4,
-                ];
-        const style = isUnderground ? 6 : c.singleTrack ? 1 : 0;
+            : isBasoetta
+              ? isAct
+                ? [
+                    baseRgb[0] * 0.78 + 0.22,
+                    baseRgb[1] * 0.78 + 0.22,
+                    baseRgb[2] * 0.78 + 0.22,
+                  ]
+                : [0.68, 0.70, 0.84]
+              : isLrt
+                ? [
+                    baseRgb[0] * 0.40 + 0.60,
+                    baseRgb[1] * 0.40 + 0.60,
+                    baseRgb[2] * 0.40 + 0.60,
+                  ]
+                : [
+                    baseRgb[0] * 0.6 + 0.4,
+                    baseRgb[1] * 0.6 + 0.4,
+                    baseRgb[2] * 0.6 + 0.4,
+                  ];
         pushRibbon(target, c.merc, softRgb, isUnderground ? -2.9 : -2.35, style);
       }
     };
 
     pushCorridors(activeVerts, true);
-    if (!isAllRouteFilter(this.routeFilter)) {
-      pushCorridors(dimVerts, false);
-    }
+    // Always populate dimVerts so default-off routes (like Basoetta) remain very light & visible
+    pushCorridors(dimVerts, false);
 
     gl.bindBuffer(gl.ARRAY_BUFFER, this.overviewVbo);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(activeVerts), gl.STATIC_DRAW);
@@ -942,21 +1030,47 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
       rgb[2] * 0.65 + 0.35,
     ];
     const hasFocus = Boolean(this.selectedLaneId || this.focusedRouteId);
+    const basoettaFocused = this.isBasoettaExplicitlyFocused();
+    const basoettaEnabled = matchesRouteFilter('BASOETTA', this.routeFilter);
+    const basoettaActiveNow = basoettaEnabled && this.basoettaOperational;
+    const basoettaSpurNear = Boolean(
+      this.activeStationRoutes['BST|BASOETTA'] || this.activeStationRoutes['BPR|BASOETTA'],
+    );
     for (const c of this.corridorsAsset.corridors) {
-      const isDim = !matchesRouteFilter(c.routeId, this.routeFilter);
+      let isDim = !matchesRouteFilter(c.routeId, this.routeFilter);
       const isUnderground = c.corridorKind === 'underground';
       const isLrt = c.routeId === 'LRT_CB' || c.routeId === 'LRT_BK' || c.routeId === 'LRT_JKT';
+      const isBasoetta = c.routeId === 'BASOETTA';
+      let forceDash = false;
+      if (isBasoetta) {
+        if (c.corridorKind === 'shared-krl') {
+          if (!basoettaFocused) continue;
+          isDim = false;
+          forceDash = !this.basoettaOperational;
+        } else {
+          isDim = !(basoettaFocused || basoettaActiveNow);
+          forceDash = !isDim && !basoettaSpurNear;
+        }
+      }
       const baseRgb = ROUTE_RGB[c.routeId];
       const rgb: [number, number, number] =
         c.routeId === 'MRT_NS'
           ? (isUnderground ? [0.52, 0.56, 0.63] : [0.68, 0.71, 0.76])
-          : isLrt
-            ? [
-                baseRgb[0] * 0.44 + 0.56,
-                baseRgb[1] * 0.44 + 0.56,
-                baseRgb[2] * 0.44 + 0.56,
-              ]
-            : soften(baseRgb);
+          : isBasoetta
+            ? isDim
+              ? [0.74, 0.76, 0.88]
+              : [
+                  baseRgb[0] * 0.78 + 0.22,
+                  baseRgb[1] * 0.78 + 0.22,
+                  baseRgb[2] * 0.78 + 0.22,
+                ]
+            : isLrt
+              ? [
+                  baseRgb[0] * 0.44 + 0.56,
+                  baseRgb[1] * 0.44 + 0.56,
+                  baseRgb[2] * 0.44 + 0.56,
+                ]
+              : soften(baseRgb);
       const casing = isDim ? dimCasing : c.routeId === 'TANJUNGPRIUK' ? overCasing : underCasing;
       const color = isDim ? dimColor : c.routeId === 'TANJUNGPRIUK' ? overColor : underColor;
       const laneRuns = c.deepLaneRuns || [];
@@ -974,7 +1088,7 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
           lr.merc,
           rgb,
           isUnderground ? 3.2 : 2.4,
-          isUnderground ? 6 : lr.candidate || c.singleTrack ? 1 : 0,
+          isUnderground ? 6 : forceDash || lr.candidate || c.singleTrack ? 1 : 0,
           0,
           softColors,
         );
@@ -984,17 +1098,41 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     // 2. All schematic station boards (bank lines + G1 cubic throats + exact OG connectors + merges)
     for (const board of this.boardsAsset.boards) {
       for (const conn of board.connectors || []) {
-        const isDim = !matchesRouteFilter(conn.routeId, this.routeFilter);
-        const rgb = soften(hexToRgb(conn.color));
+        let isDim = !matchesRouteFilter(conn.routeId, this.routeFilter);
+        let styleFlag = conn.candidate ? 1 : 0;
+        if (conn.routeId === 'BASOETTA') {
+          isDim = !(basoettaFocused || basoettaActiveNow);
+          const near30Min = Boolean(this.activeStationRoutes[`${board.code}|BASOETTA`]);
+          styleFlag = !isDim && !near30Min ? 1 : 0;
+        }
+        const rgb =
+          conn.routeId === 'BASOETTA' && !isDim
+            ? [
+                ROUTE_RGB.BASOETTA[0] * 0.78 + 0.22,
+                ROUTE_RGB.BASOETTA[1] * 0.78 + 0.22,
+                ROUTE_RGB.BASOETTA[2] * 0.78 + 0.22,
+              ] as [number, number, number]
+            : soften(hexToRgb(conn.color));
         const isOver = !isDim && (Boolean(conn.overDeck) || conn.routeId === 'TANJUNGPRIUK');
         pushRibbon(isDim ? dimCasing : isOver ? overCasing : underCasing, conn.merc, [1, 1, 1], 5.6, 5);
-        pushRibbon(isDim ? dimColor : isOver ? overColor : underColor, conn.merc, rgb, 2.4, conn.candidate ? 1 : 0);
+        pushRibbon(isDim ? dimColor : isOver ? overColor : underColor, conn.merc, rgb, 2.4, styleFlag);
       }
       for (const lane of board.lanes) {
-        const isDim = !matchesRouteFilter(lane.routeId, this.routeFilter);
-        const rgb = soften(hexToRgb(lane.color));
+        let isDim = !matchesRouteFilter(lane.routeId, this.routeFilter);
         const isActive = Boolean(this.activeStationRoutes[`${board.code}|${lane.routeId}`]);
-        const styleFlag = lane.candidate || !isActive ? 1 : 0;
+        let styleFlag = lane.candidate || !isActive ? 1 : 0;
+        if (lane.routeId === 'BASOETTA') {
+          isDim = !(basoettaFocused || basoettaActiveNow);
+          styleFlag = !isDim && !isActive ? 1 : 0;
+        }
+        const rgb =
+          lane.routeId === 'BASOETTA' && !isDim
+            ? [
+                ROUTE_RGB.BASOETTA[0] * 0.78 + 0.22,
+                ROUTE_RGB.BASOETTA[1] * 0.78 + 0.22,
+                ROUTE_RGB.BASOETTA[2] * 0.78 + 0.22,
+              ] as [number, number, number]
+            : soften(hexToRgb(lane.color));
         const isOver = !isDim && board.isKpbCrossing && lane.routeId === 'TANJUNGPRIUK';
         const casing = isDim ? dimCasing : isOver ? overCasing : underCasing;
         const color = isDim ? dimColor : isOver ? overColor : underColor;
@@ -1322,11 +1460,12 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
       const modeSelOffset = (isSelected ? 100.0 : isFocusedTrain ? 100.0 : 0.0) + styleOffset;
 
       if (!deep && physLenPx <= halfWidPx * 2.5) {
-        // Transition to circle earlier whenever 1:1 physical length would be too small
+        // Far-zoom mode-coded marker: KRL = upright rounded square, MRT = directional triangle, LRT = circle
+        const isMrtRoute = routeId === 'MRT_NS';
         const dotR = halfWidPx;
-        const padR = dotR + aaPad;
-        const dx = Math.cos(bearing);
-        const dy = Math.sin(bearing);
+        const padR = (isMrtRoute ? dotR * 1.45 : dotR) + aaPad;
+        const dx = isMrtRoute ? Math.cos(bearing) : 1;
+        const dy = isMrtRoute ? Math.sin(bearing) : 0;
         const rx = -dy;
         const ry = dx;
         const cx = rawMx - RTC_MX;

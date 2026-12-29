@@ -107,13 +107,13 @@ function registerStationShapeIcons(map: maplibregl.Map): void {
       ctx.stroke();
     } else {
       // Smoothly rounded equilateral triangle pointing up
-      const rad = transit ? 25 : 21;
+      const rad = transit ? 26.5 : 22.5;
       const pts: [number, number][] = [
         [cx, cy - rad * 0.94],
         [cx + rad * 1.04, cy + rad * 0.8],
         [cx - rad * 1.04, cy + rad * 0.8],
       ];
-      const cornerR = transit ? 9.5 : 8.0;
+      const cornerR = transit ? 15.0 : 13.0;
       ctx.beginPath();
       for (let i = 0; i < 3; i++) {
         const pPrev = pts[(i + 2) % 3];
@@ -141,22 +141,14 @@ function registerStationShapeIcons(map: maplibregl.Map): void {
   };
 
   const specs: [string, 'square' | 'triangle', boolean, boolean, string][] = [
-    ['trakarta-mrt-sq', 'square', false, false, '#0f172a'],
-    ['trakarta-mrt-sq-t', 'square', false, true, '#0f172a'],
-    ['trakarta-mrt-sq-sel', 'square', true, false, '#0f172a'],
-    ['trakarta-mrt-sq-t-sel', 'square', true, true, '#0f172a'],
-    ['trakarta-lrt-cb', 'triangle', false, false, '#0284c7'],
-    ['trakarta-lrt-cb-t', 'triangle', false, true, '#0284c7'],
-    ['trakarta-lrt-cb-sel', 'triangle', true, false, '#0284c7'],
-    ['trakarta-lrt-cb-t-sel', 'triangle', true, true, '#0284c7'],
-    ['trakarta-lrt-bk', 'triangle', false, false, '#0d9488'],
-    ['trakarta-lrt-bk-t', 'triangle', false, true, '#0d9488'],
-    ['trakarta-lrt-bk-sel', 'triangle', true, false, '#0d9488'],
-    ['trakarta-lrt-bk-t-sel', 'triangle', true, true, '#0d9488'],
-    ['trakarta-lrt-jkt', 'triangle', false, false, '#ea580c'],
-    ['trakarta-lrt-jkt-t', 'triangle', false, true, '#ea580c'],
-    ['trakarta-lrt-jkt-sel', 'triangle', true, false, '#ea580c'],
-    ['trakarta-lrt-jkt-t-sel', 'triangle', true, true, '#ea580c'],
+    ['trakarta-krl-sq', 'square', false, false, '#0f172a'],
+    ['trakarta-krl-sq-t', 'square', false, true, '#0f172a'],
+    ['trakarta-krl-sq-sel', 'square', true, false, '#0f172a'],
+    ['trakarta-krl-sq-t-sel', 'square', true, true, '#0f172a'],
+    ['trakarta-mrt-tri', 'triangle', false, false, '#0f172a'],
+    ['trakarta-mrt-tri-t', 'triangle', false, true, '#0f172a'],
+    ['trakarta-mrt-tri-sel', 'triangle', true, false, '#0f172a'],
+    ['trakarta-mrt-tri-t-sel', 'triangle', true, true, '#0f172a'],
   ];
   for (const [id, shape, sel, transit, accent] of specs) {
     if (!map.hasImage(id)) {
@@ -173,15 +165,16 @@ function stationsToGeoJson(stations: StationsAsset): GeoJSON.FeatureCollection<G
       const primaryMode = primaryRoute ? getRouteMode(primaryRoute) : 'KRL';
       const isTransit = TRANSIT_STATION_IDS.has(s.id);
       let shapeIcon = '';
+      let strokeColor = '#0f172a';
       let transitTextColor = '#0f172a';
-      if (primaryMode === 'MRT') {
-        shapeIcon = isTransit ? 'trakarta-mrt-sq-t' : 'trakarta-mrt-sq';
+      if (primaryMode === 'KRL') {
+        shapeIcon = isTransit ? 'trakarta-krl-sq-t' : 'trakarta-krl-sq';
+      } else if (primaryMode === 'MRT') {
+        shapeIcon = isTransit ? 'trakarta-mrt-tri-t' : 'trakarta-mrt-tri';
       } else if (primaryMode === 'LRT') {
-        const key =
-          primaryRoute === 'LRT_JKT' ? 'jkt' : primaryRoute === 'LRT_BK' ? 'bk' : 'cb';
-        shapeIcon = isTransit ? `trakarta-lrt-${key}-t` : `trakarta-lrt-${key}`;
-        transitTextColor =
+        strokeColor =
           primaryRoute === 'LRT_JKT' ? '#ea580c' : primaryRoute === 'LRT_BK' ? '#0d9488' : '#0284c7';
+        transitTextColor = strokeColor;
       }
       const shapeIconSel = shapeIcon ? `${shapeIcon}-sel` : '';
 
@@ -198,6 +191,7 @@ function stationsToGeoJson(stations: StationsAsset): GeoJSON.FeatureCollection<G
           primaryMode,
           shapeIcon,
           shapeIconSel,
+          strokeColor,
           transitTextColor,
         },
         geometry: {
@@ -451,7 +445,7 @@ export async function createTrakartaMap(options: {
   });
 
   // Crisp static station nodes above tracks:
-  // KRL = Circle, MRT = Rounded Square, LRT = Rounded Triangle (all white fill + dark stroke so they never look like trains!)
+  // KRL = Rounded Square, MRT = Rounded Triangle, LRT = Circle (all white fill + mode stroke)
   registerStationShapeIcons(map);
 
   map.addLayer({
@@ -459,22 +453,22 @@ export async function createTrakartaMap(options: {
     type: 'circle',
     source: 'trakarta-stations',
     minzoom: 10.5,
-    filter: ['==', ['get', 'primaryMode'], 'KRL'],
+    filter: ['==', ['get', 'primaryMode'], 'LRT'],
     paint: {
       'circle-radius': [
         'interpolate',
         ['linear'],
         ['zoom'],
         10.5,
-        ['case', ['get', 'isTransit'], 5.2, 3.0],
+        ['case', ['get', 'isTransit'], 5.2, 3.2],
         14,
-        ['case', ['get', 'isTransit'], 7.2, 5.0],
+        ['case', ['get', 'isTransit'], 7.2, 5.2],
         17.35,
         ['case', ['get', 'isTransit'], 8.5, 6.8],
       ],
       'circle-color': '#ffffff',
-      'circle-stroke-color': '#0f172a',
-      'circle-stroke-width': ['case', ['get', 'isTransit'], 2.2, 1.5],
+      'circle-stroke-color': ['get', 'strokeColor'],
+      'circle-stroke-width': ['case', ['get', 'isTransit'], 2.2, 1.8],
       'circle-opacity': 1,
       'circle-stroke-opacity': 1,
     },
@@ -485,7 +479,7 @@ export async function createTrakartaMap(options: {
     type: 'symbol',
     source: 'trakarta-stations',
     minzoom: 10.5,
-    filter: ['!=', ['get', 'primaryMode'], 'KRL'],
+    filter: ['!=', ['get', 'primaryMode'], 'LRT'],
     layout: {
       'icon-image': ['get', 'shapeIcon'],
       'icon-size': ['interpolate', ['linear'], ['zoom'], 10.5, 0.42, 14, 0.62, 17.35, 0.8],
@@ -508,7 +502,7 @@ export async function createTrakartaMap(options: {
       'text-field': 'T',
       'text-font': ['Noto Sans Bold'],
       'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 7.5, 14, 10, 17.35, 11.5],
-      'text-offset': ['case', ['==', ['get', 'primaryMode'], 'LRT'], ['literal', [0, 0.14]], ['literal', [0, 0]]],
+      'text-offset': ['case', ['==', ['get', 'primaryMode'], 'MRT'], ['literal', [0, 0.14]], ['literal', [0, 0]]],
       'text-allow-overlap': true,
       'text-ignore-placement': true,
     },
@@ -724,14 +718,14 @@ export async function createTrakartaMap(options: {
   let lastDeepFilterState = false;
   const applyStationLayerFilters = (deep: boolean) => {
     // Only filter out board stations in deep zoom; keep all other routes' stations gently visible at 30% opacity!
-    const krlFilter: maplibregl.FilterSpecification = deep
-      ? ['all', ['==', ['get', 'primaryMode'], 'KRL'], ['!', ['get', 'hasBoard']]]
-      : ['==', ['get', 'primaryMode'], 'KRL'];
+    const lrtFilter: maplibregl.FilterSpecification = deep
+      ? ['all', ['==', ['get', 'primaryMode'], 'LRT'], ['!', ['get', 'hasBoard']]]
+      : ['==', ['get', 'primaryMode'], 'LRT'];
     const shapeFilter: maplibregl.FilterSpecification = deep
-      ? ['all', ['!=', ['get', 'primaryMode'], 'KRL'], ['!', ['get', 'hasBoard']]]
-      : ['!=', ['get', 'primaryMode'], 'KRL'];
+      ? ['all', ['!=', ['get', 'primaryMode'], 'LRT'], ['!', ['get', 'hasBoard']]]
+      : ['!=', ['get', 'primaryMode'], 'LRT'];
     const deepFilter: maplibregl.FilterSpecification | null = deep ? ['!', ['get', 'hasBoard']] : null;
-    map.setFilter('trakarta-station-dots', krlFilter);
+    map.setFilter('trakarta-station-dots', lrtFilter);
     map.setFilter('trakarta-station-shapes', shapeFilter);
     map.setFilter('trakarta-station-labels', deepFilter);
     const transitFilter: maplibregl.FilterSpecification = deep
@@ -743,9 +737,11 @@ export async function createTrakartaMap(options: {
     if (!isAllRouteFilter(activeRouteFilter)) {
       if (typeof activeRouteFilter === 'string') {
         opacityExpr = ['case', ['in', activeRouteFilter, ['get', 'routesCsv']], 1.0, 0.3];
+      } else if (activeRouteFilter.length === 0) {
+        opacityExpr = 0.3;
       } else {
-        const modeChecks = activeRouteFilter.map((m) => ['in', m, ['get', 'modesCsv']]);
-        opacityExpr = ['case', ['any', ...modeChecks], 1.0, 0.3] as unknown as maplibregl.ExpressionSpecification;
+        const routeChecks = activeRouteFilter.map((r) => ['in', r, ['get', 'routesCsv']]);
+        opacityExpr = ['case', ['any', ...routeChecks], 1.0, 0.3] as unknown as maplibregl.ExpressionSpecification;
       }
     }
     map.setPaintProperty('trakarta-station-dots', 'circle-opacity', opacityExpr);
@@ -806,20 +802,20 @@ export async function createTrakartaMap(options: {
       map.setPaintProperty('trakarta-station-dots', 'circle-color', [
         'case',
         ['==', ['get', 'id'], selId],
-        '#0f172a',
+        ['get', 'strokeColor'],
         '#ffffff',
       ]);
       map.setPaintProperty('trakarta-station-dots', 'circle-stroke-color', [
         'case',
         ['==', ['get', 'id'], selId],
         '#ffffff',
-        '#0f172a',
+        ['get', 'strokeColor'],
       ]);
       map.setPaintProperty('trakarta-station-dots', 'circle-stroke-width', [
         'case',
         ['==', ['get', 'id'], selId],
         2.6,
-        ['case', ['get', 'isTransit'], 2.2, 1.5],
+        ['case', ['get', 'isTransit'], 2.2, 1.8],
       ]);
       map.setLayoutProperty('trakarta-station-shapes', 'icon-image', [
         'case',

@@ -1,4 +1,5 @@
 import {
+  DEFAULT_ENABLED_ROUTES,
   getRouteMode,
   ROUTE_COLORS,
   ROUTE_ORDER,
@@ -46,8 +47,8 @@ const MODE_LOGO_SVGS: Record<TransitMode, string> = {
   // LRT: sweeping red infinity ribbon emblem
   LRT: `<svg class="mode-logo-svg" width="21" height="15" viewBox="0 0 36 22" fill="none" aria-hidden="true"><path d="M10.2 16.8c-3.5 0-6.2-2.2-6.2-5.4 0-3.7 3-6.5 6.8-6.5 3.5 0 5.9 2.3 8.5 6.1 2.2 3.2 4.5 5.4 7.7 5.4 2.4 0 4.2-1.4 4.2-3.8 0-2.6-2.1-5.2-5.5-5.2-2 0-3.8.8-5.3 2.1l-1.4-2.1c1.9-2 4.4-3.3 7.5-3.3 4.8 0 8.5 3.5 8.5 8.5 0 4.4-3.1 7.2-7.4 7.2-4.4 0-7.5-2.7-10.4-7.1-2.1-3.1-3.9-4.9-6.6-4.9-2.2 0-3.9 1.5-3.9 3.6 0 1.8 1.4 3.1 3.3 3.1 1.5 0 2.7-.6 3.7-1.7l1.6 2.1c-1.4 1.2-3.2 1.9-5.1 1.9z" fill="#E11D0C"/></svg>`,
 };
-const MODE_PLUS_SVG = `<svg class="mode-toggle-svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
-const MODE_MINUS_SVG = `<svg class="mode-toggle-svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
+const MODE_CHEVRON_SVG = `<svg class="mode-chevron-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
+const MODE_RESET_SVG = `<svg class="mode-reset-svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><polyline points="3 3 3 8 8 8"/></svg>`;
 
 const MODE_MAJOR_STATION_IDS: Record<TransitMode, readonly string[]> = {
   KRL: ['MRI', 'THB', 'DU', 'JAKK', 'CTA', 'JNG', 'KPB', 'BST'],
@@ -76,7 +77,9 @@ export type SidebarTab = 'overview' | 'journey' | 'sources';
 
 export interface ShellCallbacks {
   onLocaleChange: (locale: Locale) => void;
-  onModeToggle: (mode: TransitMode | 'ALL') => void;
+  onToggleRouteEnabled: (routeId: RouteId) => void;
+  onSetModeAllRoutes: (mode: TransitMode, enabled: boolean) => void;
+  onResetFilters: () => void;
   onRouteFilterChange: (filter: RouteId | 'ALL') => void;
   onToggleSimMode: (enabled: boolean) => void;
   onPlayPause: () => void;
@@ -114,10 +117,24 @@ type RecentHistoryItem =
 const RECENT_STORAGE_KEY = 'trakarta-v2-recent-history';
 const MAX_RECENT_HISTORY = 3;
 
+function formatLaneDirection(raw: string, locale: Locale): string {
+  const cleaned = raw
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/^[→:\s]+/, '')
+    .replace(/\b(?:counter-?clockwise|clockwise|eastbound|westbound|northbound|southbound|departure|arrival\s+from|towards?|arah|side)\b/gi, ' ')
+    .replace(/\s*\/\s*/g, ' / ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return `${locale === 'id' ? 'Arah' : 'To'}: ${cleaned}`;
+}
+
 export class TrakartaShell {
   private locale: Locale;
   private activeTab: SidebarTab = 'overview';
-  private selectedModes: TransitMode[] = [...TRANSIT_MODES];
+  private enabledRoutes: RouteId[] = [...DEFAULT_ENABLED_ROUTES];
+  private openModePopover: 'KRL' | 'LRT' | null = null;
+  private modePopoverEl: HTMLDivElement;
   private routeFilter: RouteId | 'ALL' = 'ALL';
   private latestRouteCounts: Partial<Record<RouteId, number>> = {};
   private simMode = false;
@@ -192,6 +209,25 @@ export class TrakartaShell {
     });
     this.notifCenter.setAlerts(this.alerts);
     document.body.append(this.notifCenter.getPopoverElement());
+
+    this.modePopoverEl = document.createElement('div');
+    this.modePopoverEl.className = 'mode-route-popover hidden';
+    this.modePopoverEl.setAttribute('role', 'dialog');
+    this.modePopoverEl.addEventListener('click', (e) => e.stopPropagation());
+    document.body.append(this.modePopoverEl);
+
+    document.addEventListener('click', (e) => {
+      if (!this.openModePopover) return;
+      const target = e.target as Node | null;
+      if (target && (this.modePopoverEl.contains(target) || this.routePillsEl.contains(target))) return;
+      this.closeModePopover();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.openModePopover) this.closeModePopover();
+    });
+    window.addEventListener('resize', () => {
+      if (this.openModePopover) this.positionModePopover(this.openModePopover);
+    });
 
     this.renderStaticChrome();
     window.addEventListener('resize', () => this.syncHeaderPlacement());
@@ -360,12 +396,22 @@ export class TrakartaShell {
     }
   }
 
-  public setSelectedModes(modes: readonly TransitMode[]): void {
-    this.selectedModes = [...modes];
+  public setEnabledRoutes(routes: readonly RouteId[]): void {
+    this.enabledRoutes = [...routes];
     this.renderModePills();
+    if (this.openModePopover) {
+      this.renderModePopoverContent(this.openModePopover);
+    }
     if (this.activeTab === 'overview') {
       this.renderStaticChrome();
     }
+  }
+
+  public closeModePopover(): void {
+    if (!this.openModePopover) return;
+    this.openModePopover = null;
+    this.modePopoverEl.classList.add('hidden');
+    this.renderModePills();
   }
 
   public setRouteFilter(filter: RouteId | 'ALL'): void {
@@ -727,11 +773,14 @@ export class TrakartaShell {
         badge.style.opacity = String(fade);
       }
 
+      const totalMins = Math.max(1, Math.round(tr.etaSec / 60));
       const etaStr = tr.isDeparting
         ? str.departing
         : tr.atTarget
           ? str.arriving
-          : `${Math.max(1, Math.round(tr.etaSec / 60))} ${str.etaMin}`;
+          : totalMins >= 60
+            ? `${Math.floor(totalMins / 60)}${this.locale === 'id' ? 'j' : 'h'} ${totalMins % 60}m`
+            : `${totalMins} ${str.etaMin}`;
 
       const txt = document.createElement('span');
       txt.textContent = etaStr;
@@ -775,7 +824,19 @@ export class TrakartaShell {
     if (rail.empty) {
       const emptyEl = document.createElement('div');
       emptyEl.className = 'callout-rail-empty';
-      emptyEl.textContent = str.noTrainsOnLane;
+      if (rail.nextService) {
+        const resumeTime = formatClock(rail.nextService.serviceResumeSec).slice(0, 5);
+        const nextArrTime = formatClock(rail.nextService.nextArrivalSec).slice(0, 5);
+        if (this.locale === 'id') {
+          const dayTag = rail.nextService.isTomorrow ? ' besok' : '';
+          emptyEl.textContent = `Tidak ada kereta beroperasi · Beroperasi kembali ${resumeTime}${dayTag}, tiba berikutnya ${nextArrTime} WIB`;
+        } else {
+          const dayTag = rail.nextService.isTomorrow ? ' tomorrow' : '';
+          emptyEl.textContent = `No operating trains · Service resumes ${resumeTime}${dayTag}, next arrival ${nextArrTime} WIB`;
+        }
+      } else {
+        emptyEl.textContent = str.noTrainsOnLane;
+      }
       railWrap.append(emptyEl);
     }
     return railWrap;
@@ -1000,11 +1061,7 @@ export class TrakartaShell {
           lbl.textContent = item.title;
           const dir = document.createElement('span');
           dir.className = 'station-lane-card-dir';
-          const cleanDir = item.directionLabel
-            .replace(/^toward\s+/i, '→ ')
-            .replace(/^arah\s+/i, '→ ')
-            .replace(/\s*\(pair[^)]*\)/i, '');
-          dir.textContent = cleanDir.startsWith('→') ? cleanDir : `→ ${cleanDir}`;
+          dir.textContent = formatLaneDirection(item.directionLabel, this.locale);
           titleMain.append(lbl, dir);
           textStack.append(titleMain);
 
@@ -1195,7 +1252,7 @@ export class TrakartaShell {
       laneId: lane.id,
       routeId: lane.routeId,
       title: `${board.name} · ${lane.label.replace(/\s*\([^)]*\)/, '')}`,
-      sub: lane.direction || str.routes[lane.routeId],
+      sub: lane.direction ? formatLaneDirection(lane.direction, this.locale) : str.routes[lane.routeId],
       color: lane.color,
     });
     this.calloutEl.style.setProperty('--accent', lane.color);
@@ -1237,7 +1294,7 @@ export class TrakartaShell {
 
     const title = document.createElement('div');
     title.className = 'callout-title is-centered';
-    title.append(createSquircleIcon('track', lane.color, 'sm'), document.createTextNode(` ${board.name} · ${lane.label}`));
+    title.textContent = `${board.name} · ${lane.label}`;
 
     const nextBtn = document.createElement('button');
     nextBtn.type = 'button';
@@ -1249,7 +1306,7 @@ export class TrakartaShell {
 
     const sub = document.createElement('div');
     sub.className = 'callout-sub';
-    sub.textContent = lane.direction ? `${str.direction}: ${lane.direction}` : str.provenanceNote;
+    sub.textContent = lane.direction ? formatLaneDirection(lane.direction, this.locale) : str.provenanceNote;
 
     this.calloutEl.append(top, navRow, sub);
 
@@ -1683,8 +1740,98 @@ export class TrakartaShell {
     return closeBtn;
   }
 
+  private isDefaultFilter(): boolean {
+    if (this.enabledRoutes.length !== DEFAULT_ENABLED_ROUTES.length) return false;
+    return DEFAULT_ENABLED_ROUTES.every((r) => this.enabledRoutes.includes(r));
+  }
+
+  private positionModePopover(mode: 'KRL' | 'LRT'): void {
+    const anchor = this.routePillsEl.querySelector<HTMLButtonElement>(`.mode-pill[data-mode="${mode}"]`);
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const popW = Math.min(264, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.left + rect.width / 2 - popW / 2));
+    this.modePopoverEl.style.width = `${popW}px`;
+    this.modePopoverEl.style.top = `${Math.round(rect.bottom + 8)}px`;
+    this.modePopoverEl.style.left = `${Math.round(left)}px`;
+  }
+
+  private renderModePopoverContent(mode: 'KRL' | 'LRT'): void {
+    const str = t(this.locale);
+    const isId = this.locale === 'id';
+    const modeRoutes = ROUTE_ORDER.filter((r) => getRouteMode(r) === mode);
+    const enabledCount = modeRoutes.filter((r) => this.enabledRoutes.includes(r)).length;
+    const allOn = enabledCount === modeRoutes.length;
+    const anyOn = enabledCount > 0;
+
+    this.modePopoverEl.innerHTML = '';
+    this.modePopoverEl.setAttribute('aria-label', mode === 'KRL' ? 'Filter Lintas KRL' : 'Filter Lintas LRT');
+
+    // Header row: Mode Title + Master Enable/Disable All toggle on the exact same line
+    const head = document.createElement('div');
+    head.className = 'mode-pop-head';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'mode-pop-title';
+    titleWrap.innerHTML = MODE_LOGO_SVGS[mode];
+    const titleTxt = document.createElement('span');
+    titleTxt.textContent = mode === 'KRL' ? 'KRL Commuter Line' : 'LRT Jabodebek & JKT';
+    titleWrap.append(titleTxt);
+
+    const masterBtn = document.createElement('button');
+    masterBtn.type = 'button';
+    masterBtn.className = `mode-pop-master${anyOn ? ' is-on' : ''}`;
+    masterBtn.setAttribute('aria-pressed', anyOn ? 'true' : 'false');
+    masterBtn.title = anyOn
+      ? (isId ? `Matikan semua ${mode}` : `Disable all ${mode}`)
+      : (isId ? `Aktifkan semua ${mode}` : `Enable all ${mode}`);
+    const masterLbl = document.createElement('span');
+    masterLbl.textContent = allOn ? (isId ? 'Semua' : 'All') : anyOn ? `${enabledCount}/${modeRoutes.length}` : 'Off';
+    const masterTrack = document.createElement('span');
+    masterTrack.className = `route-switch-track${anyOn ? ' is-on' : ''}`;
+    masterBtn.append(masterLbl, masterTrack);
+    masterBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onSetModeAllRoutes(mode, !anyOn);
+    });
+
+    head.append(titleWrap, masterBtn);
+    this.modePopoverEl.append(head);
+
+    // Route list rows below
+    const list = document.createElement('div');
+    list.className = 'mode-pop-list';
+    for (const r of modeRoutes) {
+      const isOn = this.enabledRoutes.includes(r);
+      const rowBtn = document.createElement('button');
+      rowBtn.type = 'button';
+      rowBtn.className = `mode-pop-row${isOn ? ' is-on' : ''}`;
+      rowBtn.setAttribute('aria-pressed', isOn ? 'true' : 'false');
+
+      const left = document.createElement('span');
+      left.className = 'mode-pop-row-left';
+      const dot = document.createElement('span');
+      dot.className = 'route-dot';
+      dot.style.background = ROUTE_COLORS[r];
+      const nm = document.createElement('span');
+      nm.className = 'mode-pop-row-name';
+      nm.textContent = str.routes[r];
+      left.append(dot, nm);
+
+      const sw = document.createElement('span');
+      sw.className = `route-switch-track${isOn ? ' is-on' : ''}`;
+      rowBtn.append(left, sw);
+      rowBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onToggleRouteEnabled(r);
+      });
+      list.append(rowBtn);
+    }
+    this.modePopoverEl.append(list);
+  }
+
   private renderModePills(): void {
-    const isAll = this.selectedModes.length >= TRANSIT_MODES.length || this.selectedModes.length === 0;
+    const isId = this.locale === 'id';
     this.routePillsEl.innerHTML = '';
 
     const MODE_TITLES: Record<TransitMode, string> = {
@@ -1694,22 +1841,81 @@ export class TrakartaShell {
     };
 
     for (const mode of TRANSIT_MODES) {
-      const active = isAll || this.selectedModes.includes(mode);
+      const modeRoutes = ROUTE_ORDER.filter((r) => getRouteMode(r) === mode);
+      const active = modeRoutes.some((r) => this.enabledRoutes.includes(r));
+      const hasDropdown = mode === 'KRL' || mode === 'LRT';
+      const isOpen = this.openModePopover === mode;
+
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `route-pill mode-pill${active ? ' is-active' : ''}`;
+      btn.className = `route-pill mode-pill${active ? ' is-active' : ''}${isOpen ? ' is-open' : ''}`;
       btn.dataset.mode = mode;
       btn.title = MODE_TITLES[mode];
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (hasDropdown) {
+        btn.setAttribute('aria-haspopup', 'dialog');
+        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      }
       btn.innerHTML = MODE_LOGO_SVGS[mode];
       const lbl = document.createElement('span');
       lbl.className = 'mode-pill-label';
       lbl.textContent = mode;
       btn.append(lbl);
-      btn.insertAdjacentHTML('beforeend', active ? MODE_MINUS_SVG : MODE_PLUS_SVG);
-      btn.addEventListener('click', () => this.callbacks.onModeToggle(mode));
+      if (hasDropdown) {
+        btn.insertAdjacentHTML('beforeend', MODE_CHEVRON_SVG);
+      }
+
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (mode === 'MRT') {
+          this.closeModePopover();
+          this.callbacks.onToggleRouteEnabled('MRT_NS');
+          return;
+        }
+        // KRL or LRT: if completely off, turn all routes of this mode ON and open dropdown!
+        if (!active) {
+          this.openModePopover = mode;
+          this.callbacks.onSetModeAllRoutes(mode, true);
+          this.modePopoverEl.classList.remove('hidden');
+          this.renderModePopoverContent(mode);
+          this.positionModePopover(mode);
+          this.renderModePills();
+          return;
+        }
+        // Already active: toggle dropdown popover open/closed
+        if (this.openModePopover === mode) {
+          this.closeModePopover();
+        } else {
+          this.openModePopover = mode;
+          this.modePopoverEl.classList.remove('hidden');
+          this.renderModePopoverContent(mode);
+          this.positionModePopover(mode);
+          this.renderModePills();
+        }
+      });
       this.routePillsEl.append(btn);
     }
+
+    // 4th pill: Reset filter (restores default: all modes & routes ON)
+    const isDef = this.isDefaultFilter();
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = `route-pill mode-reset-pill${isDef ? ' is-default' : ''}`;
+    resetBtn.title = isId
+      ? 'Reset filter ke bawaan (semua lintas aktif)'
+      : 'Reset filter to default (all lines on)';
+    resetBtn.setAttribute('aria-label', resetBtn.title);
+    resetBtn.innerHTML = MODE_RESET_SVG;
+    const resetLbl = document.createElement('span');
+    resetLbl.className = 'mode-reset-label';
+    resetLbl.textContent = 'Reset';
+    resetBtn.append(resetLbl);
+    resetBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeModePopover();
+      this.callbacks.onResetFilters();
+    });
+    this.routePillsEl.append(resetBtn);
   }
 
   private renderStaticChrome(): void {
@@ -2037,20 +2243,33 @@ export class TrakartaShell {
       body.append(banner);
     }
 
-    const activeModes: readonly TransitMode[] =
-      this.selectedModes.length > 0 ? this.selectedModes : TRANSIT_MODES;
+    const activeModes = TRANSIT_MODES.filter((m) =>
+      ROUTE_ORDER.some((r) => getRouteMode(r) === m && this.enabledRoutes.includes(r)),
+    );
     const isId = this.locale === 'id';
     const MODE_GROUP_NAMES: Record<TransitMode, string> = {
       KRL: 'KRL Commuter Line',
       MRT: 'MRT Jakarta',
-      LRT: isId ? 'LRT Jabodebek & LRT Jakarta' : 'LRT Jabodebek & LRT Jakarta',
+      LRT: 'LRT Jabodebek & LRT Jakarta',
     };
 
     this.routeCountEls.clear();
     const stById = new Map(this.stations.map((s) => [s.id, s]));
 
+    if (activeModes.length === 0) {
+      const emptyNote = document.createElement('div');
+      emptyNote.className = 'provenance-note';
+      emptyNote.textContent = isId
+        ? 'Semua moda sedang dinonaktifkan. Ketuk KRL, MRT, LRT, atau Reset di bilah atas.'
+        : 'All modes are currently turned off. Tap KRL, MRT, LRT, or Reset in the top bar.';
+      body.append(emptyNote);
+    }
+
+    // 1. All active mode route groups first in strict priority: KRL > MRT > LRT
     for (const mode of activeModes) {
-      const modeRoutes = ROUTE_ORDER.filter((r) => getRouteMode(r) === mode);
+      const modeRoutes = ROUTE_ORDER.filter(
+        (r) => getRouteMode(r) === mode && this.enabledRoutes.includes(r),
+      );
       const groupWrap = document.createElement('div');
       groupWrap.className = 'overview-mode-group';
 
@@ -2084,12 +2303,20 @@ export class TrakartaShell {
         routeList.append(card);
       }
       groupWrap.append(routeList);
+      body.append(groupWrap);
+    }
 
-      const majorIds = MODE_MAJOR_STATION_IDS[mode];
+    // 2. Key stations below in strict priority: KRL > MRT > LRT
+    for (const mode of activeModes) {
+      const majorIds = MODE_MAJOR_STATION_IDS[mode].filter(
+        (id) => id !== 'BST' || this.enabledRoutes.includes('BASOETTA'),
+      );
       const majorStations = majorIds
         .map((id) => stById.get(id))
         .filter((s): s is StationInfo => Boolean(s));
       if (majorStations.length > 0) {
+        const stWrap = document.createElement('div');
+        stWrap.className = 'overview-mode-group';
         const subLbl = document.createElement('div');
         subLbl.className = 'overview-sub-label';
         subLbl.textContent =
@@ -2103,10 +2330,9 @@ export class TrakartaShell {
         for (const st of majorStations) {
           stList.append(this.makeOverviewStationRow(st));
         }
-        groupWrap.append(subLbl, stList);
+        stWrap.append(subLbl, stList);
+        body.append(stWrap);
       }
-
-      body.append(groupWrap);
     }
 
     const note = document.createElement('div');

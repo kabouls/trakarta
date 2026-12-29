@@ -22,21 +22,35 @@ export function getRouteMode(routeId: RouteId): TransitMode {
   return 'KRL';
 }
 
-export type RouteFilterSpec = 'ALL' | RouteId | readonly TransitMode[];
+export const DEFAULT_ENABLED_ROUTES: readonly RouteId[] = [
+  'BOGOR',
+  'CIKARANG',
+  'RANGKASBITUNG',
+  'TANGERANG',
+  'TANJUNGPRIUK',
+  'BASOETTA',
+  'MRT_NS',
+  'LRT_CB',
+  'LRT_BK',
+  'LRT_JKT',
+] as const;
+
+export type RouteFilterSpec = 'ALL' | RouteId | readonly RouteId[];
 
 export function isAllRouteFilter(filter: RouteFilterSpec): boolean {
   if (filter === 'ALL') return true;
   if (Array.isArray(filter)) {
-    return filter.length === 0 || filter.length >= TRANSIT_MODES.length;
+    return filter.length >= ROUTE_ORDER.length;
   }
   return false;
 }
 
 export function matchesRouteFilter(routeId: RouteId, filter: RouteFilterSpec): boolean {
-  if (filter === 'ALL') return true;
-  if (typeof filter === 'string') return routeId === filter;
-  if (filter.length === 0 || filter.length >= TRANSIT_MODES.length) return true;
-  return filter.includes(getRouteMode(routeId));
+  if (typeof filter === 'string') {
+    if (filter === 'ALL') return true;
+    return routeId === filter;
+  }
+  return filter.includes(routeId);
 }
 
 export function routeFilterKey(filter: RouteFilterSpec): string {

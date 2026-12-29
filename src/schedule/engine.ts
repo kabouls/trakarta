@@ -614,11 +614,12 @@ export class ScheduleEngine {
       const firstDep = stops[0][2];
       const lastArr = stops[stops.length - 1][1];
 
-      if (sec >= firstDep - ACTIVE_WINDOW_SECONDS && sec <= lastArr + 60) {
+      const activeWindow = trip.r === 'BASOETTA' ? 30 * 60 : ACTIVE_WINDOW_SECONDS;
+      if (sec >= firstDep - activeWindow && sec <= lastArr + 60) {
         for (let i = 0; i < stops.length; i++) {
           const arr = stops[i][1];
           const dep = stops[i][2];
-          if (sec >= arr - ACTIVE_WINDOW_SECONDS && sec <= dep + 60) {
+          if (sec >= arr - activeWindow && sec <= dep + 60) {
             const st = this.stations[stops[i][0]];
             if (st) activeStationRoutes[`${st.id}|${trip.r}`] = true;
           }

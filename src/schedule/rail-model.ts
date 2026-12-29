@@ -46,10 +46,21 @@ export interface RailTrainMarker {
   staggerRow: 0 | 1;
 }
 
+export interface NextServiceInfo {
+  /** Service time (seconds since 00:00 WIB) when the next trip begins operating */
+  serviceResumeSec: number;
+  /** Scheduled arrival time (seconds since 00:00 WIB) of that next trip at this target station */
+  nextArrivalSec: number;
+  /** True when no more trains remain today and the next service is tomorrow morning */
+  isTomorrow: boolean;
+  trainNumber: string;
+}
+
 export interface LaneRailModel {
   nodes: RailStopNode[];
   trains: RailTrainMarker[];
   empty: boolean;
+  nextService?: NextServiceInfo | null;
 }
 
 export interface StationLaneIllustration {
@@ -233,22 +244,125 @@ function collectApproachCandidates(
   return candidates;
 }
 
+function findNextScheduledService(
+  schedule: ScheduleAsset,
+  stationsById: Map<string, StationInfo>,
+  targetIdx: number,
+  routeId: RouteId,
+  sec: number,
+  directionFilter?: number | null,
+  laneDirection?: string | null,
+): { nextService: NextServiceInfo; stops: [number, number, number][]; targetPos: number } | null {
+  type PickedSvc = {
+    delta: number;
+    info: NextServiceInfo;
+    stops: [number, number, number][];
+    targetPos: number;
+  };
+  let bestToday: PickedSvc | null = null;
+  let bestTomorrow: PickedSvc | null = null;
+
+  const passes =
+    laneDirection || (directionFilter !== undefined && directionFilter !== null) ? [true, false] : [true];
+  for (const strictDir of passes) {
+    for (const trip of schedule.trips) {
+      if (trip.r !== routeId) continue;
+      const stops = trip.s;
+      const tPos = stops.findIndex((s) => s[0] === targetIdx);
+      if (tPos < 0) continue;
+
+      if (strictDir) {
+        if (laneDirection) {
+          const hs = trip.h || schedule.stationIds[stops[stops.length - 1][0]];
+          if (!matchDirectionTokens(laneDirection, hs, stops, tPos, schedule.stationIds, stationsById)) {
+            continue;
+          }
+        } else if (directionFilter !== undefined && directionFilter !== null && trip.d !== directionFilter) {
+          continue;
+        }
+      }
+
+      const firstDep = stops[0][2];
+      const arrAtTarget = stops[tPos][1];
+      if (arrAtTarget >= sec) {
+        const delta = arrAtTarget - sec;
+        if (!bestToday || delta < bestToday.delta) {
+          bestToday = {
+            delta,
+            info: {
+              serviceResumeSec: firstDep,
+              nextArrivalSec: arrAtTarget,
+              isTomorrow: false,
+              trainNumber: trip.num,
+            },
+            stops,
+            targetPos: tPos,
+          };
+        }
+      }
+      if (!bestTomorrow || arrAtTarget < bestTomorrow.delta) {
+        bestTomorrow = {
+          delta: arrAtTarget,
+          info: {
+            serviceResumeSec: firstDep,
+            nextArrivalSec: arrAtTarget,
+            isTomorrow: true,
+            trainNumber: trip.num,
+          },
+          stops,
+          targetPos: tPos,
+        };
+      }
+    }
+    if (bestToday || bestTomorrow) break;
+  }
+
+  const chosen = bestToday ?? bestTomorrow;
+  return chosen ? { nextService: chosen.info, stops: chosen.stops, targetPos: chosen.targetPos } : null;
+}
+
 function buildRailFromCandidates(
   schedule: ScheduleAsset,
   stations: StationsAsset,
   targetStationId: string,
   candidates: ApproachCandidate[],
   routeId?: RouteId,
+  nextServiceFallback?: { nextService: NextServiceInfo; stops: [number, number, number][]; targetPos: number } | null,
 ): LaneRailModel {
   const targetStation = stations.stations.find((s) => s.id === targetStationId);
   const targetLabel = shortName(targetStation?.name || targetStationId);
   const picked = candidates.slice(0, 2);
 
   if (picked.length === 0) {
+    // Still render up to 4 upstream station nodes from the next scheduled trip so the track diagram stays informative
+    if (nextServiceFallback && nextServiceFallback.stops.length > 0) {
+      const tPos = nextServiceFallback.targetPos;
+      const startIdx = Math.max(0, tPos - (RAIL_MAX_NODES - 1));
+      const slice = nextServiceFallback.stops.slice(startIdx, tPos + 1);
+      const nodeCount = slice.length;
+      const nodes: RailStopNode[] = slice.map((entry, idx) => {
+        const stId = schedule.stationIds[entry[0]];
+        const st = stations.stations.find((s) => s.id === stId);
+        const stepsBeforeTarget = nodeCount - 1 - idx;
+        return {
+          stationId: stId,
+          label: shortName(st?.name || stId),
+          positionPct: RAIL_TARGET_PCT - stepsBeforeTarget * RAIL_NODE_GAP_PCT,
+          isTarget: idx === nodeCount - 1,
+        };
+      });
+      return {
+        nodes,
+        trains: [],
+        empty: true,
+        nextService: nextServiceFallback.nextService,
+      };
+    }
     return {
       nodes: [{ stationId: targetStationId, label: targetLabel, positionPct: RAIL_TARGET_PCT, isTarget: true }],
       trains: [],
       empty: true,
+      nextService: null,
     };
   }
 
@@ -382,22 +496,35 @@ export function buildLaneRailModel(
     };
   }
 
-  let candidates: ApproachCandidate[] = [];
-  if (laneDirection) {
-    const stationsById = new Map(stations.stations.map((s) => [s.id, s]));
-    const allRoute = collectApproachCandidates(schedule, targetIdx, routeId, sec, windowSec, null);
-    candidates = allRoute.filter((c) =>
-      matchDirectionTokens(laneDirection, c.headsign, c.stops, c.targetPosInTrip, schedule.stationIds, stationsById),
-    );
-  }
+  const stationsById = new Map(stations.stations.map((s) => [s.id, s]));
+  const pickForWindow = (wSec: number): ApproachCandidate[] => {
+    let found: ApproachCandidate[] = [];
+    if (laneDirection) {
+      const allRoute = collectApproachCandidates(schedule, targetIdx, routeId, sec, wSec, null);
+      found = allRoute.filter((c) =>
+        matchDirectionTokens(laneDirection, c.headsign, c.stops, c.targetPosInTrip, schedule.stationIds, stationsById),
+      );
+    }
+    if (found.length === 0) {
+      found = collectApproachCandidates(schedule, targetIdx, routeId, sec, wSec, directionFilter);
+    }
+    if (found.length === 0 && directionFilter !== undefined && directionFilter !== null) {
+      found = collectApproachCandidates(schedule, targetIdx, routeId, sec, wSec, null);
+    }
+    return found;
+  };
+
+  let candidates = pickForWindow(windowSec);
   if (candidates.length === 0) {
-    candidates = collectApproachCandidates(schedule, targetIdx, routeId, sec, windowSec, directionFilter);
+    // Even if >30m away, show any currently operating train heading to this track
+    const remainingToday = pickForWindow(24 * 3600);
+    candidates = remainingToday.filter((c) => sec >= c.stops[0][2]);
   }
-  if (candidates.length === 0 && directionFilter !== undefined && directionFilter !== null) {
-    // Fallback to any direction on that route if direction ID mapping differs on a loop/branch
-    candidates = collectApproachCandidates(schedule, targetIdx, routeId, sec, windowSec, null);
-  }
-  return buildRailFromCandidates(schedule, stations, targetStationId, candidates, routeId);
+  const nextSvc =
+    candidates.length === 0
+      ? findNextScheduledService(schedule, stationsById, targetIdx, routeId, sec, directionFilter, laneDirection)
+      : null;
+  return buildRailFromCandidates(schedule, stations, targetStationId, candidates, routeId, nextSvc);
 }
 
 /**
@@ -449,22 +576,37 @@ export function buildStationLaneRails(
 
   if (board && board.lanes.length > 0) {
     for (const lane of board.lanes) {
-      const allRouteCandidates = collectApproachCandidates(schedule, targetIdx, lane.routeId, sec, windowSec, null);
-      // Match trains whose actual downstream destination/headsign matches this lane's direction!
-      let candidates = lane.direction
-        ? allRouteCandidates.filter((c) =>
-            matchDirectionTokens(lane.direction!, c.headsign, c.stops, c.targetPosInTrip, schedule.stationIds, stationsById),
-          )
-        : [];
+      const pickBoardCandidates = (wSec: number): ApproachCandidate[] => {
+        const allRouteCandidates = collectApproachCandidates(schedule, targetIdx, lane.routeId, sec, wSec, null);
+        let matched = lane.direction
+          ? allRouteCandidates.filter((c) =>
+              matchDirectionTokens(lane.direction!, c.headsign, c.stops, c.targetPosInTrip, schedule.stationIds, stationsById),
+            )
+          : [];
+        if (matched.length === 0) {
+          const dirFilter = lane.pairDir === 'A' ? 0 : 1;
+          matched = allRouteCandidates.filter((c) => c.dirId === dirFilter);
+        }
+        return matched;
+      };
+
+      let candidates = pickBoardCandidates(windowSec);
       if (candidates.length === 0) {
-        const dirFilter = lane.pairDir === 'A' ? 0 : 1;
-        candidates = allRouteCandidates.filter((c) => c.dirId === dirFilter);
+        // Show any currently operating train heading to this lane even if >30–45 min away
+        const remainingToday = pickBoardCandidates(24 * 3600);
+        candidates = remainingToday.filter((c) => sec >= c.stops[0][2]);
       }
-      const hasTrainWithin45Min = candidates.some((c) => c.etaSec <= 45 * 60);
-      const isActive = !lane.candidate && hasTrainWithin45Min;
+      const activeLimitSec = lane.routeId === 'BASOETTA' ? 30 * 60 : 45 * 60;
+      const hasTrainWithinWindow = candidates.some((c) => c.etaSec <= activeLimitSec);
+      const isActive = !lane.candidate && hasTrainWithinWindow;
       if (lane.candidate && candidates.length === 0) continue;
 
-      const rail = buildRailFromCandidates(schedule, stations, station.id, candidates, lane.routeId);
+      const dirFilter = lane.pairDir === 'A' ? 0 : 1;
+      const nextSvc =
+        candidates.length === 0
+          ? findNextScheduledService(schedule, stationsById, targetIdx, lane.routeId, sec, dirFilter, lane.direction)
+          : null;
+      const rail = buildRailFromCandidates(schedule, stations, station.id, candidates, lane.routeId, nextSvc);
       const shortLane = lane.label.replace(/\s*\([^)]*\)/, '');
       const dirText =
         lane.direction ||
@@ -548,9 +690,11 @@ export function buildStationLaneRails(
     }
 
     // If a station is on a 2-track line and only 1 direction had trains in the current window,
-    // widen to 120 min for the missing direction so both tracks are still clearly shown.
+    // widen to any currently operating train heading to this station so both tracks are shown.
     if (buckets.size < 2) {
-      const wider = collectApproachCandidates(schedule, targetIdx, routeId, sec, 120 * 60, null);
+      const wider = collectApproachCandidates(schedule, targetIdx, routeId, sec, 24 * 3600, null).filter(
+        (c) => c.etaSec <= 120 * 60 || sec >= c.stops[0][2],
+      );
       for (const c of wider) {
         const prevStId = c.targetPosInTrip > 0 ? schedule.stationIds[c.stops[c.targetPosInTrip - 1][0]] : 'ORIGIN';
         const nextStId =
@@ -560,6 +704,26 @@ export function buildStationLaneRails(
       }
     }
 
+    if (buckets.size === 0) {
+      const nextSvc = findNextScheduledService(schedule, stationsById, targetIdx, routeId, sec, null, null);
+      const rail = buildRailFromCandidates(schedule, stations, station.id, [], routeId, nextSvc);
+      result.push({
+        id: `${station.id}:${routeId}:lane1`,
+        laneId: null,
+        boardCode: null,
+        routeId,
+        color,
+        title: 'Jalur 1',
+        directionLabel: routeId === 'BASOETTA' ? 'KA Bandara' : routeId,
+        platformInfo: null,
+        isActive: false,
+        candidate: false,
+        rail,
+      });
+      continue;
+    }
+
+    const activeLimitSec = routeId === 'BASOETTA' ? 30 * 60 : 45 * 60;
     let laneNum = 1;
     for (const [, dirCandidates] of buckets) {
       dirCandidates.sort((a, b) => a.etaSec - b.etaSec || a.arrivalSec - b.arrivalSec);
@@ -581,7 +745,7 @@ export function buildStationLaneRails(
         title: `Jalur ${laneNum}`,
         directionLabel: `→ ${shortHs}`,
         platformInfo: null,
-        isActive: dirCandidates.some((c) => c.etaSec <= 45 * 60),
+        isActive: dirCandidates.some((c) => c.etaSec <= activeLimitSec),
         candidate: false,
         rail,
       });

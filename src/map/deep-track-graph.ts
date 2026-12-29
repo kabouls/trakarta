@@ -3,6 +3,7 @@ import type { BoardsAsset, CorridorsAsset, RouteId } from '../data/types.js';
 const WORLD_PX_AT_Z1735 = 512 * Math.pow(2, 17.35);
 const ENDPOINT_CONNECT_MERC = 3.5 / WORLD_PX_AT_Z1735;
 const MAX_SNAP_DIST_MERC = 54.0 / WORLD_PX_AT_Z1735;
+const MAX_LANE_SNAP_DIST_MERC = 230.0 / WORLD_PX_AT_Z1735;
 const LANE_HINT_OFFSET_MERC = 9.0 / WORLD_PX_AT_Z1735;
 
 interface EdgeNeighbor {
@@ -236,9 +237,8 @@ export class DeepTrackGraph {
     const hintX = rawMx + -travelDy * laneSign * LANE_HINT_OFFSET_MERC;
     const hintY = rawMy + travelDx * laneSign * LANE_HINT_OFFSET_MERC;
     const wantDir: 'A' | 'B' = laneSign >= 0 ? 'A' : 'B';
-    const pad = MAX_SNAP_DIST_MERC;
 
-    let bestScore = MAX_SNAP_DIST_MERC;
+    let bestScore = MAX_LANE_SNAP_DIST_MERC;
     let bestEdge: TrackEdge | null = null;
     let bestArc = 0;
     let bestPx = 0;
@@ -249,11 +249,12 @@ export class DeepTrackGraph {
 
     for (let ei = 0; ei < routeEdges.length; ei++) {
       const e = routeEdges[ei];
+      const edgeMaxDist = e.kind === 'lane' ? MAX_LANE_SNAP_DIST_MERC : MAX_SNAP_DIST_MERC;
       if (
-        hintX < e.minX - pad ||
-        hintX > e.maxX + pad ||
-        hintY < e.minY - pad ||
-        hintY > e.maxY + pad
+        hintX < e.minX - edgeMaxDist ||
+        hintX > e.maxX + edgeMaxDist ||
+        hintY < e.minY - edgeMaxDist ||
+        hintY > e.maxY + edgeMaxDist
       ) {
         continue;
       }
@@ -277,7 +278,7 @@ export class DeepTrackGraph {
         const px = ax + sdx * t;
         const py = ay + sdy * t;
         const dist = Math.hypot(hintX - px, hintY - py);
-        if (dist > MAX_SNAP_DIST_MERC) continue;
+        if (dist > edgeMaxDist) continue;
 
         const segLen = Math.sqrt(lenSq);
         const ux = sdx / segLen;

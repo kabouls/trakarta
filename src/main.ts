@@ -12,8 +12,10 @@ import {
   type ServiceAlert,
 } from './data/live-feed.js';
 import {
+  DEFAULT_ENABLED_ROUTES,
+  getRouteMode,
   matchesRouteFilter,
-  TRANSIT_MODES,
+  ROUTE_ORDER,
   type Locale,
   type RouteFilterSpec,
   type RouteId,
@@ -60,25 +62,24 @@ function mercToLat(my: number): number {
   return (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
 }
 
-const SAVED_MODES_KEY = 'trakarta-v2-selected-modes';
+const SAVED_ROUTES_KEY = 'trakarta-v2-enabled-routes-v2';
 
-function loadSavedModes(): TransitMode[] {
+function loadSavedEnabledRoutes(): RouteId[] {
   try {
-    const raw = localStorage.getItem(SAVED_MODES_KEY);
-    if (!raw) return [...TRANSIT_MODES];
+    const raw = localStorage.getItem(SAVED_ROUTES_KEY);
+    if (!raw) return [...DEFAULT_ENABLED_ROUTES];
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [...TRANSIT_MODES];
-    const valid = parsed.filter((m): m is TransitMode => TRANSIT_MODES.includes(m as TransitMode));
-    const unique = [...new Set(valid)];
-    return unique.length > 0 ? unique : [...TRANSIT_MODES];
+    if (!Array.isArray(parsed)) return [...DEFAULT_ENABLED_ROUTES];
+    const valid = parsed.filter((r): r is RouteId => ROUTE_ORDER.includes(r as RouteId));
+    return [...new Set(valid)];
   } catch {
-    return [...TRANSIT_MODES];
+    return [...DEFAULT_ENABLED_ROUTES];
   }
 }
 
-function saveSelectedModes(modes: readonly TransitMode[]): void {
+function saveEnabledRoutes(routes: readonly RouteId[]): void {
   try {
-    localStorage.setItem(SAVED_MODES_KEY, JSON.stringify(modes));
+    localStorage.setItem(SAVED_ROUTES_KEY, JSON.stringify(routes));
   } catch {
     // Ignore private-mode / storage quota errors
   }
@@ -93,11 +94,9 @@ async function bootstrap(): Promise<void> {
   if (locale !== 'id' && locale !== 'en') locale = DEFAULT_LOCALE;
   document.documentElement.lang = locale;
 
-  let selectedModes: TransitMode[] = loadSavedModes();
+  let enabledRoutes: RouteId[] = loadSavedEnabledRoutes();
   let focusedRouteId: RouteId | null = null;
-  const getActiveRouteFilter = (): RouteFilterSpec =>
-    focusedRouteId ??
-    (selectedModes.length > 0 && selectedModes.length < TRANSIT_MODES.length ? selectedModes : 'ALL');
+  const getActiveRouteFilter = (): RouteFilterSpec => focusedRouteId ?? enabledRoutes;
   // Default to real current WIB clock; simulation controls unlock via the toggle
   let simMode = false;
   let serviceSeconds = wibInfo.serviceSeconds;
@@ -146,8 +145,7 @@ async function bootstrap(): Promise<void> {
     trainLabels?.setFocusState(null, false, null);
     if (wasRouteDetails && focusedRouteId !== null) {
       focusedRouteId = null;
-      saveSelectedModes(selectedModes);
-    const effective = getActiveRouteFilter();
+      const effective = getActiveRouteFilter();
       shell.setRouteFilter('ALL');
       mapHandle?.setRouteFilter(effective);
       requestTick();
@@ -436,7 +434,8 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  const toggleTransitMode = (mode: TransitMode | 'ALL') => {
+  const applyEnabledRoutes = (next: RouteId[], fitViewport = false) => {
+    enabledRoutes = [...new Set(next)];
     focusedRouteId = null;
     if (selectedRouteDetailsId) {
       selectedRouteDetailsId = null;
@@ -447,24 +446,33 @@ async function bootstrap(): Promise<void> {
       followTripId = null;
       mapHandle?.setFollowLock(false);
     }
-
-    if (mode === 'ALL') {
-      selectedModes = [...TRANSIT_MODES];
-    } else if (selectedModes.includes(mode)) {
-      const remaining = selectedModes.filter((m) => m !== mode);
-      // Never leave 0 modes selected — deselecting the last active mode resets to all 3
-      selectedModes = remaining.length === 0 ? [...TRANSIT_MODES] : remaining;
-    } else {
-      selectedModes = [...selectedModes, mode];
-    }
-
-    saveSelectedModes(selectedModes);
+    saveEnabledRoutes(enabledRoutes);
     const effective = getActiveRouteFilter();
-    shell.setSelectedModes(selectedModes);
+    shell.setEnabledRoutes(enabledRoutes);
     shell.setRouteFilter('ALL');
     mapHandle?.setRouteFilter(effective);
-    fitRouteInViewport(effective, Boolean(selectedStationId || selectedTrainTripId || selectedLaneId || selectedWalkId));
+    if (fitViewport && enabledRoutes.length > 0) {
+      fitRouteInViewport(effective, Boolean(selectedStationId || selectedTrainTripId || selectedLaneId || selectedWalkId));
+    }
     requestTick();
+  };
+
+  const toggleRouteEnabled = (routeId: RouteId) => {
+    const next = enabledRoutes.includes(routeId)
+      ? enabledRoutes.filter((r) => r !== routeId)
+      : [...enabledRoutes, routeId];
+    applyEnabledRoutes(next, false);
+  };
+
+  const setModeAllRoutes = (mode: TransitMode, enabled: boolean) => {
+    const modeRoutes = ROUTE_ORDER.filter((r) => getRouteMode(r) === mode);
+    const others = enabledRoutes.filter((r) => getRouteMode(r) !== mode);
+    const next = enabled ? [...others, ...modeRoutes] : others;
+    applyEnabledRoutes(next, false);
+  };
+
+  const resetAllFilters = () => {
+    applyEnabledRoutes([...DEFAULT_ENABLED_ROUTES], true);
   };
 
   const selectRouteFilter = (next: RouteId | 'ALL') => {
@@ -473,7 +481,6 @@ async function bootstrap(): Promise<void> {
       followTripId = null;
       mapHandle?.setFollowLock(false);
     }
-    saveSelectedModes(selectedModes);
     const effective = getActiveRouteFilter();
     shell.setRouteFilter(next);
     mapHandle?.setRouteFilter(effective);
@@ -554,8 +561,14 @@ async function bootstrap(): Promise<void> {
         else if (selectedBoardCode && selectedLaneId) openBoardLane(selectedBoardCode, selectedLaneId);
         else if (selectedRouteDetailsId) openRouteDetails(selectedRouteDetailsId);
       },
-      onModeToggle(mode) {
-        toggleTransitMode(mode);
+      onToggleRouteEnabled(routeId) {
+        toggleRouteEnabled(routeId);
+      },
+      onSetModeAllRoutes(mode, enabled) {
+        setModeAllRoutes(mode, enabled);
+      },
+      onResetFilters() {
+        resetAllFilters();
       },
       onRouteFilterChange(next) {
         selectRouteFilter(next);
@@ -641,7 +654,7 @@ async function bootstrap(): Promise<void> {
     },
   });
   shell.setPlaying(isPlaying);
-  shell.setSelectedModes(selectedModes);
+  shell.setEnabledRoutes(enabledRoutes);
   welcomeModal.open(false);
   if (!welcomeModal.isOpen()) {
     maybeShowWeekendWarning();
