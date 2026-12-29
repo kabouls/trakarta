@@ -161,7 +161,9 @@ async function bootstrap(): Promise<void> {
         const head = mapHandle.railLayer.getTrainHeadMerc(tripId);
         const targetLon = mercToLon(head?.mx ?? active.mx);
         const targetLat = mercToLat(head?.my ?? active.my);
-        const targetZoom = Math.max(mapHandle.map.getZoom(), 16.4);
+        const curZoom = mapHandle.map.getZoom();
+        // Keep the user's current zoom level when selecting a train (especially on mobile)
+        const targetZoom = window.innerWidth <= 768 ? curZoom : Math.max(curZoom, 12.2);
         mapHandle.flyToStation(targetLon, targetLat, targetZoom, true);
       }
     } else {
@@ -683,13 +685,15 @@ async function bootstrap(): Promise<void> {
     }
   })();
 
-  // Automatically release train-follow ONLY when the user pans manually (NOT on zoom!)
-  mapHandle.map.on('dragstart', () => {
-    if (followTripId) {
-      followTripId = null;
-      mapHandle?.setFollowLock(false);
-      if (selectedTrainTripId) openTrainById(selectedTrainTripId, false, false);
-    }
+  // Automatically release train-follow ONLY when the user pans manually with 1 finger/mouse (NOT on 2-finger pinch-zoom!)
+  mapHandle.map.on('dragstart', (e) => {
+    if (!followTripId) return;
+    const orig = e.originalEvent as TouchEvent | MouseEvent | undefined;
+    if (orig && 'touches' in orig && orig.touches.length >= 2) return;
+    if (mapHandle?.map.isZooming()) return;
+    followTripId = null;
+    mapHandle?.setFollowLock(false);
+    if (selectedTrainTripId) openTrainById(selectedTrainTripId, false, false);
   });
 
   // After a zoom gesture finishes while following a train, snap smoothly back to the train's head

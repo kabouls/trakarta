@@ -392,15 +392,15 @@ export async function createTrakartaMap(options: {
     id: 'trakarta-station-labels',
     type: 'symbol',
     source: 'trakarta-stations',
-    minzoom: 12.2,
+    minzoom: 10.5,
     layout: {
       'text-field': ['get', 'name'],
       'text-font': ['Noto Sans Regular'],
-      'text-size': ['interpolate', ['linear'], ['zoom'], 12.2, 10.5, 16, 12.5, 17.35, 13.5],
-      'text-offset': [0, -1.35],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 9.5, 12.2, 10.5, 16, 12.5, 17.35, 13.5],
+      'text-offset': [0, -1.25],
       'text-anchor': 'bottom',
       'text-allow-overlap': false,
-      'text-padding': 4,
+      'text-padding': 2,
     },
     paint: {
       'text-color': '#0f172a',
@@ -411,6 +411,12 @@ export async function createTrakartaMap(options: {
   });
 
   map.on('click', 'trakarta-station-dots', (e) => {
+    const id = e.features?.[0]?.properties?.id;
+    if (typeof id === 'string') {
+      options.onStationClick(id);
+    }
+  });
+  map.on('click', 'trakarta-station-labels', (e) => {
     const id = e.features?.[0]?.properties?.id;
     if (typeof id === 'string') {
       options.onStationClick(id);
@@ -471,6 +477,31 @@ export async function createTrakartaMap(options: {
   map.on('moveend', notifyView);
   map.on('zoom', notifyView);
   notifyView();
+
+  let lastZoomInteractMs = 0;
+  const markZoomInteract = () => {
+    lastZoomInteractMs = performance.now();
+  };
+  map.on('zoomstart', markZoomInteract);
+  map.on('zoom', markZoomInteract);
+  map.on('wheel', markZoomInteract);
+  map.getContainer().addEventListener(
+    'click',
+    (e) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('.maplibregl-ctrl-zoom-in, .maplibregl-ctrl-zoom-out')) {
+        markZoomInteract();
+      }
+    },
+    true,
+  );
+  map.getContainer().addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length >= 2) markZoomInteract();
+    },
+    { passive: true, capture: true },
+  );
 
   return {
     map,
@@ -572,9 +603,9 @@ export async function createTrakartaMap(options: {
       });
     },
     centerOnPoint(lon, lat, hasCallout = true) {
-      // Never interrupt an active flyTo; during follow-lock zoom, zoom is already centered via { around: 'center' }!
-      if (map.isMoving() && !map.isZooming()) return;
-      if (map.isZooming()) return;
+      // Never interrupt an active flyTo, pinch-zoom, wheel zoom, or +/- button zoom animation!
+      if (map.isMoving() || map.isZooming() || map.isRotating()) return;
+      if (performance.now() - lastZoomInteractMs < 360) return;
       map.jumpTo({
         center: [lon, lat],
         padding: computeAvailablePadding(hasCallout),
@@ -588,7 +619,7 @@ export async function createTrakartaMap(options: {
         map.setPadding(computeAvailablePadding(true));
         map.scrollZoom.enable({ around: 'center' });
         map.touchZoomRotate.enable({ around: 'center' });
-        map.doubleClickZoom.disable();
+        map.doubleClickZoom.enable();
       } else {
         map.scrollZoom.enable();
         map.touchZoomRotate.enable();
