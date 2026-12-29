@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://trakarta.pages.dev/sitemap.xml

@@ -4,6 +4,43 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#f8fafc" />
+    <title>Trakarta — Peta &amp; Jadwal KRL Commuter Line Jabodetabek</title>
+    <meta
+      name="description"
+      content="Peta interaktif &amp; simulasi jadwal referensi KRL Commuter Line Jabodetabek: Lintas Bogor, Cikarang, Rangkasbitung, Tangerang, dan Tanjung Priok. Cek rute, papan jalur Manggarai, dan estimasi keberangkatan."
+    />
+    <meta
+      name="keywords"
+      content="Trakarta, peta KRL Jabodetabek, jadwal KRL, Commuter Line, KRL Bogor, KRL Cikarang, KRL Rangkasbitung, KRL Tangerang, KRL Tanjung Priok, Stasiun Manggarai, rute KRL"
+    />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://trakarta.pages.dev/" />
+
+    <!-- Open Graph / Social Share -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Trakarta" />
+    <meta property="og:url" content="https://trakarta.pages.dev/" />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:title" content="Trakarta — Peta &amp; Jadwal KRL Commuter Line Jabodetabek" />
+    <meta
+      property="og:description"
+      content="Peta interaktif dan simulasi jadwal referensi KRL Jabodetabek untuk Lintas Bogor, Cikarang, Rangkasbitung, Tangerang, dan Tanjung Priok (bukan pelacakan GPS live)."
+    />
+    <meta property="og:image" content="https://trakarta.pages.dev/og-preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Tampilan peta interaktif KRL Jabodetabek di Trakarta" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Trakarta — Peta &amp; Jadwal KRL Jabodetabek" />
+    <meta
+      name="twitter:description"
+      content="Peta interaktif &amp; simulasi jadwal referensi KRL Commuter Line Jabodetabek: Bogor, Cikarang, Rangkasbitung, Tangerang, dan Tanjung Priok."
+    />
+    <meta name="twitter:image" content="https://trakarta.pages.dev/og-preview.png" />
+
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -12,8 +49,50 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Space+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <meta name="description" content="Trakarta — Peta & simulasi jadwal referensi KRL Jabodetabek (WebGL)" />
-    <title>Trakarta — KRL Jabodetabek</title>
+
+    <!-- Structured Data (WebApplication + FAQ) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebApplication",
+            "name": "Trakarta",
+            "url": "https://trakarta.pages.dev/",
+            "applicationCategory": "TravelApplication",
+            "operatingSystem": "Web, Android, iOS",
+            "inLanguage": ["id", "en"],
+            "isAccessibleForFree": true,
+            "description": "Platform peta interaktif dan simulasi jadwal referensi independen untuk KRL Commuter Line Jabodetabek (Lintas Bogor, Cikarang, Rangkasbitung, Tangerang, dan Tanjung Priok). Bukan data GPS langsung.",
+            "areaServed": {
+              "@type": "Place",
+              "name": "Jabodetabek, Indonesia"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Apakah posisi kereta di Trakarta merupakan data GPS live?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Tidak. Posisi kereta di Trakarta adalah estimasi simulasi berdasarkan data jadwal referensi publik (GTFS) KRL Jabodetabek, bukan pelacakan GPS langsung atau API resmi KAI Commuter."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Lintas KRL Jabodetabek apa saja yang tersedia di Trakarta?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Trakarta mencakup kelima lintas utama KRL Commuter Line Jabodetabek: Lintas Bogor (termasuk cabang Nambo), Lintas Lingkar Cikarang, Lintas Rangkasbitung, Lintas Tangerang, dan Lintas Tanjung Priok, beserta papan jalur skematik stasiun transit utama seperti Manggarai, Tanah Abang, Duri, Jakarta Kota, Jatinegara, dan Kampung Bandan."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="app">
@@ -34,6 +113,21 @@
         <div id="schematic-pill" class="disclaimer-pill"></div>
       </div>
     </div>
+
+    <noscript>
+      <main style="max-width: 720px; margin: 24px auto; padding: 16px; font-family: system-ui, sans-serif; line-height: 1.6;">
+        <h1>Trakarta — Peta &amp; Simulasi Jadwal KRL Commuter Line Jabodetabek</h1>
+        <p>
+          Trakarta adalah platform peta interaktif independen untuk KRL Jabodetabek yang mencakup Lintas Bogor,
+          Lintas Lingkar Cikarang, Lintas Rangkasbitung, Lintas Tangerang, dan Lintas Tanjung Priok, lengkap dengan
+          informasi stasiun transit utama (Manggarai, Tanah Abang, Duri, Jakarta Kota, Jatinegara, Kampung Bandan).
+        </p>
+        <p>
+          <strong>Catatan:</strong> Posisi kereta merupakan estimasi simulasi dari jadwal publik (bukan pelacakan GPS live).
+          Aktifkan JavaScript untuk membuka peta interaktif.
+        </p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

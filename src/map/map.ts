@@ -146,7 +146,8 @@ export async function createTrakartaMap(options: {
   collapseMobileAttribution();
   map.on('resize', collapseMobileAttribution);
 
-  // Brighten the Positron basemap slightly (lighter whites, softer greys) and soften building corners
+  // Style Positron basemap with subtle Google-Maps-inspired pastel water & greenery,
+  // soft rounded buildings, and reduced opacity on non-train map markings/labels.
   try {
     const style = map.getStyle();
     let buildingSource: string | null = null;
@@ -156,20 +157,60 @@ export async function createTrakartaMap(options: {
       if (layer.type === 'background') {
         map.setPaintProperty(layer.id, 'background-color', '#fcfdfe');
       } else if (layer.type === 'fill') {
-        if (id.includes('building')) {
+        if (id.includes('water') || id.includes('ocean') || id.includes('lake') || id.includes('river')) {
+          map.setPaintProperty(layer.id, 'fill-color', '#d9ecfa');
+          map.setPaintProperty(layer.id, 'fill-opacity', 0.92);
+        } else if (
+          id.includes('park') ||
+          id.includes('wood') ||
+          id.includes('grass') ||
+          id.includes('forest') ||
+          id.includes('garden') ||
+          id.includes('green') ||
+          id.includes('cemetery') ||
+          id.includes('wetland')
+        ) {
+          map.setPaintProperty(layer.id, 'fill-color', '#e4f2e7');
+          map.setPaintProperty(layer.id, 'fill-opacity', 0.78);
+        } else if (id.includes('building')) {
           map.setPaintProperty(layer.id, 'fill-color', '#eff3f8');
-          map.setPaintProperty(layer.id, 'fill-opacity', 0.65);
+          map.setPaintProperty(layer.id, 'fill-opacity', 0.6);
           map.setPaintProperty(layer.id, 'fill-outline-color', '#e4eaf2');
           if ('source' in layer && typeof layer.source === 'string') {
             buildingSource = layer.source;
             buildingSourceLayer = ('source-layer' in layer ? String(layer['source-layer']) : 'building');
           }
         } else if (id.includes('landuse') || id.includes('landcover') || id.includes('residential')) {
-          map.setPaintProperty(layer.id, 'fill-opacity', 0.35);
+          map.setPaintProperty(layer.id, 'fill-opacity', 0.28);
         }
-      } else if (layer.type === 'line' && (id.includes('road') || id.includes('highway') || id.includes('street'))) {
+      } else if (layer.type === 'line') {
+        if (id.includes('waterway') || id.includes('river')) {
+          try {
+            map.setPaintProperty(layer.id, 'line-color', '#cfe6f8');
+            map.setPaintProperty(layer.id, 'line-opacity', 0.85);
+          } catch {}
+        } else if (
+          id.includes('road') ||
+          id.includes('highway') ||
+          id.includes('street') ||
+          id.includes('tunnel') ||
+          id.includes('bridge') ||
+          id.includes('path') ||
+          id.includes('boundary') ||
+          id.includes('border') ||
+          id.includes('rail')
+        ) {
+          try {
+            map.setPaintProperty(layer.id, 'line-opacity', 0.45);
+          } catch {}
+        }
+      } else if (layer.type === 'symbol') {
+        // Reduce opacity of all non-train basemap labels, POIs, and road shields
         try {
-          map.setPaintProperty(layer.id, 'line-opacity', 0.65);
+          map.setPaintProperty(layer.id, 'text-opacity', 0.42);
+        } catch {}
+        try {
+          map.setPaintProperty(layer.id, 'icon-opacity', 0.36);
         } catch {}
       }
     }
