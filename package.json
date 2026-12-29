@@ -1,13 +1,24 @@
 {
-  "name": "trakarta-core",
+  "name": "trakarta-experimental",
   "private": true,
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "test": "node --test",
-    "validate:geo": "python3 scripts/validate_geospatial.py",
-    "build:catalogue": "python3 scripts/build_service_catalogue.py",
-    "build:station-crosswalk": "python3 scripts/build_station_code_crosswalk.py",
-    "audit:a11y": "python3 scripts/audit_accessibility.py",
-    "check:supabase-scaffold": "node --test tests/phase20-supabase-scaffold.test.js"
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "data:build": "node scripts/build-data.mjs"
+  },
+  "dependencies": {
+    "maplibre-gl": "^4.7.1"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.14",
+    "@types/node": "^20.14.0",
+    "typescript": "^5.5.0",
+    "vite": "^5.4.0",
+    "vitest": "^2.0.0"
   }
 }

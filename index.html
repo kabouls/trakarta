@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f8fafc" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=Space+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <meta name="description" content="Trakarta — Peta & simulasi jadwal referensi KRL Jabodetabek (WebGL)" />
+    <title>Trakarta — KRL Jabodetabek</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="map" role="application" aria-label="Peta KRL Jabodetabek / Jabodetabek KRL map"></div>
+
+      <!-- Top-center route filter pills -->
+      <nav id="route-pills" class="route-pills" aria-label="Filter lintas KRL / Filter KRL lines"></nav>
+
+      <!-- Desktop left sidebar / Mobile GPU-composited bottom sheet -->
+      <aside id="sidebar" class="sidebar" aria-label="Panel informasi KRL / KRL information panel"></aside>
+
+      <!-- Selected train / station / deep-lane callout -->
+      <section id="callout" class="callout hidden" aria-live="polite"></section>
+
+      <!-- Bottom-center contextual provenance & KPB exception badges -->
+      <div class="disclaimer-stack" aria-live="polite">
+        <div id="kpb-pill" class="disclaimer-pill is-kpb hidden"></div>
+        <div id="schematic-pill" class="disclaimer-pill"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

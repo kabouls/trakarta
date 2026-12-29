@@ -1,0 +1,413 @@
+import maplibregl from 'maplibre-gl';
+import type { BoardsAsset, CorridorsAsset, RouteId, StationsAsset } from '../data/types.js';
+import { RailWebGLLayer } from './rail-webgl-layer.js';
+
+export interface TrakartaMapHandle {
+  map: maplibregl.Map;
+  railLayer: RailWebGLLayer;
+  setRouteFilter: (filter: RouteId | 'ALL') => void;
+  flyToStation: (lon: number, lat: number, zoom?: number, hasCallout?: boolean) => void;
+  fitBoundsInViewport: (bounds: [[number, number], [number, number]], hasCallout?: boolean) => void;
+  centerOnPoint: (lon: number, lat: number, hasCallout?: boolean) => void;
+  setFollowLock: (active: boolean) => void;
+  isKpbInView: () => boolean;
+}
+
+export function computeAvailablePadding(hasCallout: boolean): maplibregl.PaddingOptions {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (w > 768) {
+    return {
+      top: 56,
+      bottom: 48,
+      left: 356,
+      right: hasCallout ? 378 : 44,
+    };
+  }
+  return {
+    top: 56,
+    bottom: hasCallout ? Math.min(Math.round(h * 0.48), 360) : 148,
+    left: 16,
+    right: 16,
+  };
+}
+
+/**
+ * Clean minimal light basemap style (offline-safe: uses OpenFreeMap vector tiles
+ * when online, gracefully renders clean light canvas when offline without errors).
+ */
+function buildBasemapStyle(): string {
+  // OpenFreeMap Positron: Rp0, zero API key, crisp vector tiles matching OG's white minimal look
+  return 'https://tiles.openfreemap.org/styles/positron';
+}
+
+/** Canonical KRL Jabodetabek transit/interchange stations (Angke/Sudirman are not KRL transit; Jatinegara is) */
+export const TRANSIT_STATION_IDS = new Set(['MRI', 'THB', 'DU', 'JAKK', 'KPB', 'JNG']);
+
+function stationsToGeoJson(stations: StationsAsset): GeoJSON.FeatureCollection<GeoJSON.Point> {
+  return {
+    type: 'FeatureCollection',
+    features: stations.stations.map((s) => ({
+      type: 'Feature',
+      properties: {
+        id: s.id,
+        name: s.name,
+        hasBoard: s.hasBoard,
+        isTransit: TRANSIT_STATION_IDS.has(s.id),
+        calls: s.calls,
+        routesCsv: s.routes.join(','),
+      },
+      geometry: {
+        type: 'Point',
+        coordinates: [s.lon, s.lat],
+      },
+    })),
+  };
+}
+
+export async function createTrakartaMap(options: {
+  container: HTMLElement | string;
+  corridors: CorridorsAsset;
+  stations: StationsAsset;
+  boards: BoardsAsset;
+  reducedMotion: boolean;
+  onStationClick: (stationId: string) => void;
+  onMapClick: (lngLat: { lng: number; lat: number }, point: { x: number; y: number }) => void;
+  onViewportChange: (zoom: number, kpbInView: boolean) => void;
+}): Promise<TrakartaMapHandle> {
+  // Low-RAM Android cap: keep pixel ratio <= 1.5 on budget devices
+  const nav = navigator as Navigator & { deviceMemory?: number };
+  const isLowEnd =
+    (nav.deviceMemory !== undefined && nav.deviceMemory <= 4) ||
+    (navigator.hardwareConcurrency !== undefined && navigator.hardwareConcurrency <= 4);
+  const pixelRatio = isLowEnd ? Math.min(window.devicePixelRatio || 1, 1.35) : Math.min(window.devicePixelRatio || 1, 2);
+
+  // Compute exact KRL track + station footprint with a clean safe-zone buffer so border stations
+  // (Rangkasbitung, Cikarang, Bogor, Tanjung Priok) remain comfortably centerable behind sidebars/callouts
+  // without letting users pan far outside Jabodetabek rail coverage.
+  let minLon = Infinity;
+  let maxLon = -Infinity;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  for (const st of options.stations.stations) {
+    if (st.lon < minLon) minLon = st.lon;
+    if (st.lon > maxLon) maxLon = st.lon;
+    if (st.lat < minLat) minLat = st.lat;
+    if (st.lat > maxLat) maxLat = st.lat;
+  }
+  const safeLon = 0.14;
+  const safeLat = 0.11;
+  const lockedBounds: [[number, number], [number, number]] = Number.isFinite(minLon)
+    ? [
+        [minLon - safeLon, minLat - safeLat],
+        [maxLon + safeLon, maxLat + safeLat],
+      ]
+    : [
+        [105.86, -6.71],
+        [107.44, -5.82],
+      ];
+
+  const map = new maplibregl.Map({
+    container: options.container,
+    style: buildBasemapStyle(),
+    center: [106.845, -6.21],
+    zoom: 11.2,
+    minZoom: 9.6,
+    maxZoom: 18.8,
+    maxBounds: lockedBounds,
+    pixelRatio,
+    fadeDuration: 120,
+    attributionControl: false,
+  });
+
+  // Progressive, silky wheel & trackpad zoom rates (never jumpy on mouse wheel or touchpads)
+  map.scrollZoom.setWheelZoomRate(1 / 420);
+  map.scrollZoom.setZoomRate(1 / 110);
+
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false, showZoom: true }), 'top-right');
+  map.addControl(new maplibregl.ScaleControl({ maxWidth: 90, unit: 'metric' }), 'bottom-right');
+  map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-right');
+
+  // Keep compact attribution collapsed initially on mobile so it never obstructs the map center
+  const collapseMobileAttribution = () => {
+    if (window.innerWidth > 768) return;
+    const attrib = map.getContainer().querySelector('details.maplibregl-ctrl-attrib') as HTMLDetailsElement | null;
+    if (attrib) {
+      attrib.open = false;
+      attrib.classList.remove('maplibregl-compact-show');
+    }
+  };
+  requestAnimationFrame(collapseMobileAttribution);
+
+  await new Promise<void>((resolve) => {
+    if (map.loaded()) resolve();
+    else map.once('load', () => resolve());
+  });
+  collapseMobileAttribution();
+  map.on('resize', collapseMobileAttribution);
+
+  // Brighten the Positron basemap slightly (lighter whites, softer greys) and soften building corners
+  try {
+    const style = map.getStyle();
+    let buildingSource: string | null = null;
+    let buildingSourceLayer: string | null = null;
+    for (const layer of style?.layers || []) {
+      const id = layer.id.toLowerCase();
+      if (layer.type === 'background') {
+        map.setPaintProperty(layer.id, 'background-color', '#fcfdfe');
+      } else if (layer.type === 'fill') {
+        if (id.includes('building')) {
+          map.setPaintProperty(layer.id, 'fill-color', '#eff3f8');
+          map.setPaintProperty(layer.id, 'fill-opacity', 0.65);
+          map.setPaintProperty(layer.id, 'fill-outline-color', '#e4eaf2');
+          if ('source' in layer && typeof layer.source === 'string') {
+            buildingSource = layer.source;
+            buildingSourceLayer = ('source-layer' in layer ? String(layer['source-layer']) : 'building');
+          }
+        } else if (id.includes('landuse') || id.includes('landcover') || id.includes('residential')) {
+          map.setPaintProperty(layer.id, 'fill-opacity', 0.35);
+        }
+      } else if (layer.type === 'line' && (id.includes('road') || id.includes('highway') || id.includes('street'))) {
+        try {
+          map.setPaintProperty(layer.id, 'line-opacity', 0.65);
+        } catch {}
+      }
+    }
+    // Add a soft rounded-join casing over buildings so corners visually soften against the bright white map
+    if (buildingSource && buildingSourceLayer) {
+      map.addLayer({
+        id: 'trakarta-building-soft-corners',
+        type: 'line',
+        source: buildingSource,
+        'source-layer': buildingSourceLayer,
+        minzoom: 14,
+        layout: {
+          'line-join': 'round',
+          'line-cap': 'round',
+        },
+        paint: {
+          'line-color': '#fcfdfe',
+          'line-width': ['interpolate', ['linear'], ['zoom'], 14, 1.2, 17.5, 2.6],
+          'line-blur': 1.1,
+          'line-opacity': 0.85,
+        },
+      });
+    }
+  } catch {
+    // Non-fatal if offline without basemap style
+  }
+
+  const railLayer = new RailWebGLLayer({
+    corridors: options.corridors,
+    boards: options.boards,
+    reducedMotion: options.reducedMotion,
+  });
+
+  // Add static stations source (NEVER updated per frame)
+  map.addSource('trakarta-stations', {
+    type: 'geojson',
+    data: stationsToGeoJson(options.stations),
+  });
+
+  // Subtle white wash in deep zoom so OpenFreeMap dims smoothly to ~30% visibility behind schematic boards
+  map.addLayer({
+    id: 'trakarta-deep-dim',
+    type: 'background',
+    paint: {
+      'background-color': '#f8fafc',
+      'background-opacity': ['interpolate', ['linear'], ['zoom'], 14.8, 0, 15.8, 0.7],
+    },
+  });
+
+  // Custom WebGL Layer draws corridors, deep schematic boards, KPB deck & all 85+ trains on GPU
+  map.addLayer(railLayer);
+
+  // Crisp static station nodes above tracks (in deep zoom, schematic board stations move outside the tracks via TrainLabelsOverlay)
+  map.addLayer({
+    id: 'trakarta-station-dots',
+    type: 'circle',
+    source: 'trakarta-stations',
+    minzoom: 10.5,
+    paint: {
+      'circle-radius': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        10.5,
+        ['case', ['get', 'isTransit'], 5.2, 3.0],
+        14,
+        ['case', ['get', 'isTransit'], 7.2, 5.0],
+        17.35,
+        ['case', ['get', 'isTransit'], 8.5, 6.8],
+      ],
+      'circle-color': '#ffffff',
+      'circle-stroke-color': '#0f172a',
+      'circle-stroke-width': ['case', ['get', 'isTransit'], 2.2, 1.5],
+      'circle-opacity': 1,
+      'circle-stroke-opacity': 1,
+    },
+  });
+
+  // Crisp "T" letter centered inside every transit/interchange station circle
+  map.addLayer({
+    id: 'trakarta-station-transit-t',
+    type: 'symbol',
+    source: 'trakarta-stations',
+    minzoom: 10.5,
+    filter: ['==', ['get', 'isTransit'], true],
+    layout: {
+      'text-field': 'T',
+      'text-font': ['Noto Sans Bold'],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 10.5, 7.5, 14, 10, 17.35, 11.5],
+      'text-allow-overlap': true,
+      'text-ignore-placement': true,
+    },
+    paint: {
+      'text-color': '#0f172a',
+    },
+  });
+
+  // Crisp static station name labels (zero per-frame setData, OpenFreeMap glyphs)
+  map.addLayer({
+    id: 'trakarta-station-labels',
+    type: 'symbol',
+    source: 'trakarta-stations',
+    minzoom: 12.2,
+    layout: {
+      'text-field': ['get', 'name'],
+      'text-font': ['Noto Sans Regular'],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 12.2, 10.5, 16, 12.5, 17.35, 13.5],
+      'text-offset': [0, -1.35],
+      'text-anchor': 'bottom',
+      'text-allow-overlap': false,
+      'text-padding': 4,
+    },
+    paint: {
+      'text-color': '#0f172a',
+      'text-halo-color': '#ffffff',
+      'text-halo-width': 2,
+      'text-opacity': 1,
+    },
+  });
+
+  map.on('click', 'trakarta-station-dots', (e) => {
+    const id = e.features?.[0]?.properties?.id;
+    if (typeof id === 'string') {
+      options.onStationClick(id);
+    }
+  });
+
+  map.on('mouseenter', 'trakarta-station-dots', () => {
+    map.getCanvas().style.cursor = 'pointer';
+  });
+  map.on('mouseleave', 'trakarta-station-dots', () => {
+    map.getCanvas().style.cursor = '';
+  });
+
+  map.on('click', (e) => {
+    const hitStations = map.queryRenderedFeatures(e.point, { layers: ['trakarta-station-dots'] });
+    if (hitStations.length > 0) return;
+    options.onMapClick(e.lngLat, e.point);
+  });
+
+  const kpb = options.boards.kpbCrossing;
+  const isKpbInView = (): boolean => {
+    if (map.getZoom() < 15.2) return false;
+    const b = map.getBounds();
+    return b.contains([kpb.lon, kpb.lat]);
+  };
+
+  let activeRouteFilter: RouteId | 'ALL' = 'ALL';
+  let lastDeepFilterState = false;
+  const applyStationLayerFilters = (deep: boolean) => {
+    // Only filter out board stations in deep zoom; keep all other routes' stations gently visible at 30% opacity!
+    const deepFilter: maplibregl.FilterSpecification | null = deep ? ['!', ['get', 'hasBoard']] : null;
+    map.setFilter('trakarta-station-dots', deepFilter);
+    map.setFilter('trakarta-station-labels', deepFilter);
+    const transitFilter: maplibregl.FilterSpecification = deep
+      ? ['all', ['==', ['get', 'isTransit'], true], ['!', ['get', 'hasBoard']]]
+      : ['==', ['get', 'isTransit'], true];
+    map.setFilter('trakarta-station-transit-t', transitFilter);
+
+    const opacityExpr: maplibregl.ExpressionSpecification | number =
+      activeRouteFilter === 'ALL'
+        ? 1.0
+        : ['case', ['in', activeRouteFilter, ['get', 'routesCsv']], 1.0, 0.3];
+    map.setPaintProperty('trakarta-station-dots', 'circle-opacity', opacityExpr);
+    map.setPaintProperty('trakarta-station-dots', 'circle-stroke-opacity', opacityExpr);
+    map.setPaintProperty('trakarta-station-labels', 'text-opacity', opacityExpr);
+    map.setPaintProperty('trakarta-station-transit-t', 'text-opacity', opacityExpr);
+  };
+
+  const notifyView = () => {
+    const z = map.getZoom();
+    const isDeep = z >= 15.6;
+    if (isDeep !== lastDeepFilterState) {
+      lastDeepFilterState = isDeep;
+      applyStationLayerFilters(isDeep);
+    }
+    options.onViewportChange(z, isKpbInView());
+  };
+  map.on('moveend', notifyView);
+  map.on('zoom', notifyView);
+  notifyView();
+
+  return {
+    map,
+    railLayer,
+    setRouteFilter(filter) {
+      activeRouteFilter = filter;
+      railLayer.setRouteFilter(filter);
+      applyStationLayerFilters(map.getZoom() >= 15.6);
+    },
+    flyToStation(lon, lat, zoom = 17.35, hasCallout = true) {
+      map.flyTo({
+        center: [lon, lat],
+        zoom,
+        padding: computeAvailablePadding(hasCallout),
+        duration: options.reducedMotion ? 0 : 600,
+        essential: true,
+      });
+    },
+    fitBoundsInViewport(bounds, hasCallout = false) {
+      const base = computeAvailablePadding(hasCallout);
+      const isMobile = window.innerWidth <= 768;
+      map.fitBounds(bounds, {
+        padding: {
+          top: (base.top ?? 0) + (isMobile ? 52 : 24),
+          bottom: (base.bottom ?? 0) + 24,
+          left: (base.left ?? 0) + 24,
+          right: (base.right ?? 0) + 24,
+        },
+        maxZoom: 13.4,
+        duration: options.reducedMotion ? 0 : 650,
+        essential: true,
+      });
+    },
+    centerOnPoint(lon, lat, hasCallout = true) {
+      // Never interrupt an active flyTo; during follow-lock zoom, zoom is already centered via { around: 'center' }!
+      if (map.isMoving() && !map.isZooming()) return;
+      if (map.isZooming()) return;
+      map.jumpTo({
+        center: [lon, lat],
+        padding: computeAvailablePadding(hasCallout),
+      });
+    },
+    setFollowLock(active: boolean) {
+      // Must disable before re-enabling in MapLibre GL so `{ around: 'center' }` actually takes effect!
+      map.scrollZoom.disable();
+      map.touchZoomRotate.disable();
+      if (active) {
+        map.setPadding(computeAvailablePadding(true));
+        map.scrollZoom.enable({ around: 'center' });
+        map.touchZoomRotate.enable({ around: 'center' });
+        map.doubleClickZoom.disable();
+      } else {
+        map.scrollZoom.enable();
+        map.touchZoomRotate.enable();
+        map.doubleClickZoom.enable();
+      }
+    },
+    isKpbInView,
+  };
+}

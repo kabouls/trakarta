@@ -1,0 +1,18 @@
+{
+  "name": "Trakarta — KRL Jabodetabek",
+  "short_name": "Trakarta",
+  "description": "Peta dan jadwal referensi KRL Jabodetabek (simulasi jadwal, bukan live GPS).",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#ffffff",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

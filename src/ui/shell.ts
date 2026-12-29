@@ -1,0 +1,2037 @@
+import {
+  ROUTE_COLORS,
+  ROUTE_ORDER,
+  type ActiveTrainMeta,
+  type BoardLane,
+  type Locale,
+  type RouteId,
+  type SimulationFrame,
+  type StationBoard,
+  type StationInfo,
+} from '../data/types.js';
+import { pickStationFact } from '../data/station-facts.js';
+import { formatClock, t } from '../lib/i18n.js';
+import type { LaneRailModel, RailTrainMotionPhase, RouteVerticalModel, StationLaneIllustration } from '../schedule/rail-model.js';
+import type { JourneyOption, StationDeparture, TrainTimelineStop } from '../schedule/transit-queries.js';
+import { createSquircleIcon, createTransitIcon } from './icons.js';
+import { COMMUNITY_LINKS } from './welcome-modal.js';
+
+const TRANSIT_STATION_IDS = new Set(['MRI', 'THB', 'DU', 'JAKK', 'KPB', 'JNG']);
+
+export type SidebarTab = 'overview' | 'journey' | 'sources';
+
+export interface ShellCallbacks {
+  onLocaleChange: (locale: Locale) => void;
+  onRouteFilterChange: (filter: RouteId | 'ALL') => void;
+  onToggleSimMode: (enabled: boolean) => void;
+  onPlayPause: () => void;
+  onSyncNow: () => void;
+  onSpeedChange: (speed: number) => void;
+  onScrub: (seconds: number) => void;
+  onSelectStation: (station: StationInfo, fromSearch?: boolean) => void;
+  onSelectTrain: (train: ActiveTrainMeta) => void;
+  onSelectDepartureTrip: (tripId: string, routeId: RouteId) => void;
+  onCycleLane: (boardCode: string, delta: -1 | 1) => void;
+  onSelectBoardLaneById: (boardCode: string, laneId: string) => void;
+  onToggleFollow: (tripId: string) => void;
+  onPlanJourney: (originId: string, destId: string) => JourneyOption[];
+  onShowJourneyLeg: (tripId: string, fromId: string) => void;
+  onClearSelection: () => void;
+  onOpenWelcome: () => void;
+  onOpenQris: () => void;
+}
+
+export interface DataCounts {
+  corridors: number;
+  stations: number;
+  boards: number;
+  trips: number;
+}
+
+type RecentHistoryItem =
+  | { kind: 'station'; key: string; stationId: string; title: string; sub: string; color: string }
+  | { kind: 'train'; key: string; tripId: string; routeId: RouteId; title: string; sub: string; color: string }
+  | { kind: 'route'; key: string; routeId: RouteId; title: string; sub: string; color: string }
+  | { kind: 'lane'; key: string; boardCode: string; laneId: string; routeId: RouteId; title: string; sub: string; color: string };
+
+const RECENT_STORAGE_KEY = 'trakarta-v2-recent-history';
+const MAX_RECENT_HISTORY = 3;
+
+export class TrakartaShell {
+  private locale: Locale;
+  private activeTab: SidebarTab = 'overview';
+  private routeFilter: RouteId | 'ALL' = 'ALL';
+  private simMode = false;
+  private isPlaying = true;
+  private speed = 1;
+  private isWeekend = false;
+  private stations: StationInfo[];
+  private dataCounts: DataCounts;
+  private callbacks: ShellCallbacks;
+
+  private journeyOrigin = 'BOO';
+  private journeyDest = 'THB';
+
+  private routePillsEl: HTMLElement;
+  private sidebarEl: HTMLElement;
+  private calloutEl: HTMLElement;
+  private kpbPillEl: HTMLElement;
+  private schematicPillEl: HTMLElement;
+
+  // Direct references for zero-thrash per-tick updates
+  private clockTextEl: HTMLElement | null = null;
+  private mobileClockTextEl: HTMLElement | null = null;
+  private playBtnEl: HTMLButtonElement | null = null;
+  private timeSliderEl: HTMLInputElement | null = null;
+  private routeCountEls = new Map<RouteId, HTMLElement>();
+  private searchInputEl: HTMLInputElement | null = null;
+  private searchDropdownEl: HTMLElement | null = null;
+  private headerHostEl: HTMLElement | null = null;
+  private stationListEl: HTMLElement | null = null;
+  private journeyResultsEl: HTMLElement | null = null;
+  private latestTrains: ActiveTrainMeta[] = [];
+  private sheetExpanded = false;
+  private stationCalloutTab: 'lanes' | 'departures' = 'lanes';
+  private routeVerticalDirFilter: 'ALL' | 'DOWN' | 'UP' = 'ALL';
+  private stationOpenCounts = new Map<string, number>();
+  private recentHistory: RecentHistoryItem[] = [];
+  private sheetDragCleanup: (() => void) | null = null;
+
+  constructor(options: {
+    locale: Locale;
+    stations: StationInfo[];
+    dataCounts: DataCounts;
+    isWeekend: boolean;
+    callbacks: ShellCallbacks;
+  }) {
+    this.locale = options.locale;
+    this.stations = options.stations;
+    this.dataCounts = options.dataCounts;
+    this.isWeekend = options.isWeekend;
+    this.callbacks = options.callbacks;
+
+    this.routePillsEl = document.getElementById('route-pills')!;
+    this.sidebarEl = document.getElementById('sidebar')!;
+    this.calloutEl = document.getElementById('callout')!;
+    this.kpbPillEl = document.getElementById('kpb-pill')!;
+    this.schematicPillEl = document.getElementById('schematic-pill')!;
+    this.recentHistory = this.loadRecentHistory();
+
+    this.renderStaticChrome();
+    window.addEventListener('resize', () => this.syncHeaderPlacement());
+
+    // Collapse expanded mobile bottom sheet when tapping anywhere on the map or top UI elements
+    document.addEventListener('pointerdown', (e) => {
+      if (window.innerWidth > 768 || !this.sheetExpanded) return;
+      const target = e.target as Node | null;
+      if (target && !this.sidebarEl.contains(target)) {
+        this.setSheetExpanded(false);
+      }
+    });
+  }
+
+  private loadRecentHistory(): RecentHistoryItem[] {
+    try {
+      const raw = localStorage.getItem(RECENT_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.slice(0, MAX_RECENT_HISTORY) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private recordRecentHistory(item: RecentHistoryItem): void {
+    const next = [item, ...this.recentHistory.filter((x) => x.key !== item.key)].slice(0, MAX_RECENT_HISTORY);
+    this.recentHistory = next;
+    try {
+      localStorage.setItem(RECENT_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+  }
+
+  private setSheetExpanded(expanded: boolean): void {
+    this.sheetExpanded = expanded;
+    this.sidebarEl.classList.toggle('is-expanded', expanded);
+  }
+
+  private syncHeaderPlacement(): void {
+    const header = this.headerHostEl;
+    if (!header) return;
+    const isMobile = window.innerWidth <= 768;
+    const appEl = document.getElementById('app');
+    if (isMobile && appEl) {
+      if (header.parentElement !== appEl) {
+        header.classList.add('is-mobile-top');
+        appEl.appendChild(header);
+      }
+    } else if (header.parentElement !== this.sidebarEl) {
+      header.classList.remove('is-mobile-top');
+      const handle = this.sidebarEl.querySelector('.sheet-handle-btn');
+      if (handle && handle.nextSibling) {
+        this.sidebarEl.insertBefore(header, handle.nextSibling);
+      } else {
+        this.sidebarEl.prepend(header);
+      }
+    }
+  }
+
+  public setLocale(locale: Locale): void {
+    this.locale = locale;
+    document.documentElement.lang = locale;
+    this.renderStaticChrome();
+  }
+
+  public setSimMode(enabled: boolean): void {
+    if (this.simMode === enabled) return;
+    this.simMode = enabled;
+    this.renderStaticChrome();
+  }
+
+  public setPlaying(playing: boolean): void {
+    this.isPlaying = playing;
+    if (this.playBtnEl) {
+      this.playBtnEl.textContent = playing ? t(this.locale).pause : t(this.locale).play;
+    }
+  }
+
+  public setRouteFilter(filter: RouteId | 'ALL'): void {
+    this.routeFilter = filter;
+    this.syncRouteFilterUI();
+  }
+
+  public setActiveTab(tab: SidebarTab): void {
+    const isMobile = window.innerWidth <= 768;
+    if (this.activeTab === tab) {
+      if (isMobile) this.setSheetExpanded(true);
+      return;
+    }
+    this.activeTab = tab;
+    this.renderStaticChrome();
+    if (isMobile) this.setSheetExpanded(true);
+  }
+
+  public updateDisclaimers(kpbInView: boolean): void {
+    const str = t(this.locale);
+    this.schematicPillEl.textContent = str.schematicBadge;
+    this.kpbPillEl.textContent = str.kpbExceptionBadge;
+    this.kpbPillEl.classList.toggle('hidden', !kpbInView);
+  }
+
+  public updateFrame(frame: SimulationFrame): void {
+    this.latestTrains = frame.trains;
+    const clockStr = `${formatClock(frame.serviceSeconds)} WIB`;
+    if (this.clockTextEl) {
+      this.clockTextEl.textContent = clockStr;
+    }
+    if (this.mobileClockTextEl) {
+      this.mobileClockTextEl.textContent = clockStr;
+    }
+    const mins = Math.floor(frame.serviceSeconds / 60);
+    if (this.timeSliderEl && Number(this.timeSliderEl.value) !== mins) {
+      this.timeSliderEl.value = String(mins);
+    }
+    for (const r of ROUTE_ORDER) {
+      const el = this.routeCountEls.get(r);
+      if (el) el.textContent = String(frame.routeCounts[r] ?? 0);
+    }
+  }
+
+  public showTrainCallout(
+    train: ActiveTrainMeta,
+    timeline: TrainTimelineStop[],
+    isFollowing: boolean,
+  ): void {
+    const str = t(this.locale);
+    const color = ROUTE_COLORS[train.routeId];
+    this.recordRecentHistory({
+      kind: 'train',
+      key: `tr:${train.tripId}`,
+      tripId: train.tripId,
+      routeId: train.routeId,
+      title: `KA ${train.trainNumber} → ${train.headsign}`,
+      sub: str.routes[train.routeId],
+      color,
+    });
+    this.calloutEl.style.setProperty('--accent', color);
+    this.calloutEl.classList.remove('hidden');
+    document.body.classList.add('has-selection');
+
+    const status =
+      train.motionState === 'AT_STATION'
+        ? `${str.atStation}: ${train.fromStationName}`
+        : `${str.movingTo} ${train.toStationName} (${formatClock(train.nextArrivalSec).slice(0, 5)})`;
+
+    this.calloutEl.innerHTML = '';
+    const headerRow = document.createElement('div');
+    headerRow.className = 'callout-header';
+
+    const headerMain = document.createElement('div');
+    headerMain.className = 'callout-header-main';
+    const headerText = document.createElement('div');
+    headerText.className = 'callout-header-text';
+    const title = document.createElement('div');
+    title.className = 'callout-title';
+    title.textContent = `KA ${train.trainNumber} · ${train.headsign}`;
+    const metaLine = document.createElement('div');
+    metaLine.className = 'callout-meta-line';
+    metaLine.textContent = `${str.routes[train.routeId]} · ${str.simBadge}`;
+    headerText.append(title, metaLine);
+    headerMain.append(createSquircleIcon('train', color, 'lg'), headerText);
+
+    const closeBtn = this.makeCloseButton(str.close);
+    headerRow.append(headerMain, closeBtn);
+
+    const statusRow = document.createElement('div');
+    statusRow.className = 'callout-action-row';
+    const sub = document.createElement('div');
+    sub.className = 'callout-sub';
+    sub.textContent = status;
+
+    const followBtn = document.createElement('button');
+    followBtn.type = 'button';
+    followBtn.className = `follow-btn${isFollowing ? ' is-active' : ''}`;
+    followBtn.setAttribute('aria-pressed', isFollowing ? 'true' : 'false');
+    followBtn.textContent = isFollowing ? str.followingTrain : str.followTrain;
+    followBtn.addEventListener('click', () => this.callbacks.onToggleFollow(train.tripId));
+    statusRow.append(sub, followBtn);
+
+    this.calloutEl.append(headerRow, statusRow);
+
+    if (timeline.length > 0) {
+      const tlHead = document.createElement('div');
+      tlHead.className = 'callout-section-head';
+      tlHead.textContent = str.stopTimeline;
+
+      const list = document.createElement('div');
+      list.className = 'timeline-list';
+      let currentEl: HTMLElement | null = null;
+      for (const stop of timeline) {
+        const row = document.createElement('div');
+        row.className = `timeline-row is-${stop.status.toLowerCase()}`;
+        const dot = document.createElement('span');
+        const isTransit = TRANSIT_STATION_IDS.has(stop.stationId);
+        dot.className = `timeline-dot${isTransit ? ' is-transit' : ''}`;
+        if (isTransit) dot.textContent = 'T';
+        const nm = document.createElement('span');
+        nm.className = 'timeline-name';
+        nm.textContent = stop.stationName;
+        const tm = document.createElement('span');
+        tm.className = 'timeline-time';
+        tm.textContent = formatClock(stop.departureSec).slice(0, 5);
+        row.append(dot, nm, tm);
+        list.append(row);
+        if (stop.status === 'CURRENT') currentEl = row;
+      }
+      this.calloutEl.append(tlHead, list);
+      if (currentEl) {
+        requestAnimationFrame(() => {
+          list.scrollTop = Math.max(0, currentEl!.offsetTop - 48);
+        });
+      }
+    }
+    this.calloutEl.append(this.makeDonateFooter());
+  }
+
+  private buildRailDiagramElement(rail: LaneRailModel, accentColor: string, isStriped: boolean): HTMLElement {
+    const str = t(this.locale);
+    const hasStaggered = rail.trains.some((tr) => tr.staggerRow === 1);
+    const railWrap = document.createElement('div');
+    railWrap.className = `callout-rail${isStriped ? ' is-striped' : ''}${hasStaggered ? ' has-staggered' : ''}`;
+    railWrap.style.setProperty('--accent', accentColor);
+
+    const head = document.createElement('div');
+    head.className = 'callout-rail-head';
+    head.textContent = str.approachingTrains;
+
+    const track = document.createElement('div');
+    track.className = 'callout-rail-track';
+
+    const line = document.createElement('div');
+    line.className = 'callout-rail-line';
+    track.append(line);
+
+    for (const node of rail.nodes) {
+      const stopEl = document.createElement('div');
+      stopEl.className = `callout-rail-stop${node.isTarget ? ' is-target' : ''}`;
+      stopEl.style.left = `${node.positionPct}%`;
+      const dotEl = document.createElement('span');
+      const isTransit = TRANSIT_STATION_IDS.has(node.stationId);
+      dotEl.className = `callout-rail-dot${isTransit ? ' is-transit' : ''}`;
+      if (isTransit) dotEl.textContent = 'T';
+      const lblEl = document.createElement('span');
+      lblEl.className = 'callout-rail-stop-label';
+      lblEl.textContent = node.label;
+      stopEl.append(dotEl, lblEl);
+      track.append(stopEl);
+    }
+
+    for (const tr of rail.trains) {
+      const badge = document.createElement('button');
+      badge.type = 'button';
+      badge.className =
+        `callout-rail-train${tr.staggerRow === 1 ? ' is-staggered' : ''}` +
+        `${tr.isOutsideWindow ? ' is-outside' : ''}` +
+        `${tr.isDeparting ? ' is-departing' : ''}`;
+      if (!tr.isOutsideWindow) {
+        const leftPct = tr.isDeparting
+          ? tr.positionPct
+          : Math.max(12, Math.min(84, tr.positionPct));
+        badge.style.left = `${leftPct}%`;
+      }
+      if (tr.isDeparting) {
+        const fade = Math.max(0, Math.min(1, 1 - Math.max(0, (tr.departProgress - 0.25) / 0.75)));
+        badge.style.opacity = String(fade);
+      }
+
+      const etaStr = tr.isDeparting
+        ? str.departing
+        : tr.atTarget
+          ? str.arriving
+          : `${Math.max(1, Math.round(tr.etaSec / 60))} ${str.etaMin}`;
+
+      const txt = document.createElement('span');
+      txt.textContent = etaStr;
+
+      if (tr.isOutsideWindow) {
+        // Train is upstream beyond the 4 shown nodes: outlined stroke-only chip with « on the left
+        const outGlyph = document.createElement('span');
+        outGlyph.className = 'rail-motion-glyph is-outside';
+        outGlyph.setAttribute('aria-hidden', 'true');
+        outGlyph.innerHTML =
+          '<svg width="11" height="10" viewBox="0 0 11 10"><path d="M5.3 1.8L1.8 5l3.5 3.2M9.7 1.8L6.2 5l3.5 3.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        badge.append(outGlyph, txt);
+      } else {
+        // Motion indicator on the head (right) side of the chip:
+        // STOPPED -> vertical bar | , TRANSITION (departing/arriving) -> 1 chevron › , MOVING -> 2 chevrons »
+        const glyph = document.createElement('span');
+        glyph.className = `rail-motion-glyph is-${tr.motionPhase.toLowerCase()}`;
+        glyph.setAttribute('aria-hidden', 'true');
+        if (tr.motionPhase === 'STOPPED') {
+          glyph.innerHTML =
+            '<svg width="6" height="10" viewBox="0 0 6 10"><path d="M3 1.2v7.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
+        } else if (tr.motionPhase === 'TRANSITION') {
+          glyph.innerHTML =
+            '<svg width="7" height="10" viewBox="0 0 7 10"><path d="M1.5 1.8L5.2 5 1.5 8.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        } else {
+          glyph.innerHTML =
+            '<svg width="11" height="10" viewBox="0 0 11 10"><path d="M1.3 1.8L4.8 5 1.3 8.2M5.7 1.8L9.2 5 5.7 8.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        }
+        badge.append(txt, glyph);
+      }
+
+      badge.title = `KA ${tr.trainNumber} (${tr.headsign}) · ${formatClock(tr.arrivalSec).slice(0, 5)} WIB`;
+      badge.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.callbacks.onSelectDepartureTrip(tr.tripId, 'BOGOR');
+      });
+      track.append(badge);
+    }
+
+    railWrap.append(head, track);
+    if (rail.empty) {
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'callout-rail-empty';
+      emptyEl.textContent = str.noTrainsOnLane;
+      railWrap.append(emptyEl);
+    }
+    return railWrap;
+  }
+
+  public showStationCallout(
+    station: StationInfo,
+    departures: StationDeparture[],
+    board: StationBoard | null,
+    activeRoutes: Record<string, boolean>,
+    laneRails: StationLaneIllustration[] = [],
+    uncertainRoutes: Set<RouteId> = new Set(),
+  ): void {
+    const str = t(this.locale);
+    const sameStation = this.calloutEl.dataset.stationId === station.id;
+    const prevCalloutScroll = sameStation ? this.calloutEl.scrollTop : 0;
+    const prevFactBanner = sameStation ? this.calloutEl.querySelector<HTMLElement>('.station-fact-banner') : null;
+    this.calloutEl.dataset.stationId = station.id;
+    const primaryRoute = station.routes[0] || 'BOGOR';
+    if (!sameStation) {
+      this.recordRecentHistory({
+        kind: 'station',
+        key: `st:${station.id}`,
+        stationId: station.id,
+        title: `${station.name} (${station.id})`,
+        sub: station.routes.map((r) => str.routes[r]).join(' · '),
+        color: ROUTE_COLORS[primaryRoute],
+      });
+    }
+    this.calloutEl.style.setProperty('--accent', ROUTE_COLORS[primaryRoute]);
+    this.calloutEl.classList.remove('hidden');
+    document.body.classList.add('has-selection');
+    if (!sameStation) {
+      this.stationCalloutTab = laneRails.length > 0 || (board && board.lanes.length > 0) ? 'lanes' : 'departures';
+      const nextCount = (this.stationOpenCounts.get(station.id) || 0) + 1;
+      this.stationOpenCounts.set(station.id, nextCount);
+    }
+
+    this.calloutEl.innerHTML = '';
+    const headerRow = document.createElement('div');
+    headerRow.className = 'callout-header';
+
+    const headerMain = document.createElement('div');
+    headerMain.className = 'callout-header-main';
+    const headerText = document.createElement('div');
+    headerText.className = 'callout-header-text';
+    const title = document.createElement('div');
+    title.className = 'callout-title';
+    title.textContent = station.name.toUpperCase();
+    const metaLine = document.createElement('div');
+    metaLine.className = 'callout-meta-line';
+    metaLine.textContent = `${station.id} · ${this.locale === 'id' ? 'Jadwal referensi' : 'Reference schedule'}`;
+    headerText.append(title, metaLine);
+    headerMain.append(createSquircleIcon('station', ROUTE_COLORS[primaryRoute], 'lg'), headerText);
+
+    headerRow.append(headerMain, this.makeCloseButton(str.close));
+
+    const dotsRow = document.createElement('div');
+    dotsRow.className = 'callout-route-dots';
+    for (const r of station.routes) {
+      const isUncertain = uncertainRoutes.has(r);
+      const chip = document.createElement('span');
+      chip.className = `mini-route-chip${isUncertain ? ' is-uncertain' : ''}`;
+      chip.style.setProperty('--chip-accent', ROUTE_COLORS[r]);
+      if (isUncertain) {
+        chip.title =
+          this.locale === 'id'
+            ? 'Lintas jarang / tidak pasti pada data jadwal referensi'
+            : 'Sparse / uncertain route in reference schedule data';
+      }
+      const dot = document.createElement('span');
+      dot.className = 'route-dot';
+      dot.style.background = ROUTE_COLORS[r];
+      chip.append(dot, document.createTextNode(str.routes[r]));
+      dotsRow.append(chip);
+    }
+
+    const factCount = this.stationOpenCounts.get(station.id) || 1;
+    const factText = pickStationFact(station, this.locale, factCount);
+    let factBanner: HTMLElement;
+    if (prevFactBanner && prevFactBanner.title === factText) {
+      // Preserve live DOM element across 2s refreshes so slow marquee scroll never resets!
+      factBanner = prevFactBanner;
+    } else {
+      factBanner = document.createElement('div');
+      factBanner.className = 'station-fact-banner';
+      factBanner.title = factText;
+      const star = document.createElement('span');
+      star.className = 'station-fact-spark';
+      star.setAttribute('aria-hidden', 'true');
+      star.textContent = '✦';
+      const viewport = document.createElement('div');
+      viewport.className = 'station-fact-viewport';
+      const factSpan = document.createElement('span');
+      factSpan.className = 'station-fact-text';
+      factSpan.textContent = factText;
+      viewport.append(factSpan);
+      factBanner.append(star, viewport);
+
+      requestAnimationFrame(() => {
+        const overflowPx = factSpan.scrollWidth - viewport.clientWidth;
+        if (overflowPx > 4) {
+          const durSec = Math.max(10, Math.round(overflowPx / 16) + 6);
+          factSpan.style.setProperty('--fact-shift', `-${Math.ceil(overflowPx + 10)}px`);
+          factSpan.style.setProperty('--fact-dur', `${durSec}s`);
+          factSpan.classList.add('is-scrolling');
+        }
+      });
+    }
+
+    this.calloutEl.append(headerRow, dotsRow, factBanner);
+
+    const hasLanes = laneRails.length > 0 || Boolean(board && board.lanes.length > 0);
+    if (!hasLanes) this.stationCalloutTab = 'departures';
+
+    // 2-tab segmented menu: Papan Jalur / Tracks vs Keberangkatan / Departures
+    if (hasLanes) {
+      const tabsBar = document.createElement('div');
+      tabsBar.className = 'callout-tabs';
+      tabsBar.setAttribute('role', 'tablist');
+
+      const lanesTabBtn = document.createElement('button');
+      lanesTabBtn.type = 'button';
+      lanesTabBtn.setAttribute('role', 'tab');
+      lanesTabBtn.setAttribute('aria-selected', this.stationCalloutTab === 'lanes' ? 'true' : 'false');
+      lanesTabBtn.className = `callout-tab-btn${this.stationCalloutTab === 'lanes' ? ' is-active' : ''}`;
+      lanesTabBtn.textContent =
+        board && board.lanes.length > 0
+          ? this.locale === 'id'
+            ? 'Papan Jalur'
+            : 'Track Board'
+          : this.locale === 'id'
+            ? 'Jalur Aktif'
+            : 'Active Tracks';
+      lanesTabBtn.addEventListener('click', () => {
+        if (this.stationCalloutTab === 'lanes') return;
+        this.stationCalloutTab = 'lanes';
+        this.calloutEl.scrollTop = 0;
+        this.showStationCallout(station, departures, board, activeRoutes, laneRails, uncertainRoutes);
+      });
+
+      const depsTabBtn = document.createElement('button');
+      depsTabBtn.type = 'button';
+      depsTabBtn.setAttribute('role', 'tab');
+      depsTabBtn.setAttribute('aria-selected', this.stationCalloutTab === 'departures' ? 'true' : 'false');
+      depsTabBtn.className = `callout-tab-btn${this.stationCalloutTab === 'departures' ? ' is-active' : ''}`;
+      depsTabBtn.textContent = this.locale === 'id' ? 'Keberangkatan' : 'Departures';
+      depsTabBtn.addEventListener('click', () => {
+        if (this.stationCalloutTab === 'departures') return;
+        this.stationCalloutTab = 'departures';
+        this.calloutEl.scrollTop = 0;
+        this.showStationCallout(station, departures, board, activeRoutes, laneRails, uncertainRoutes);
+      });
+
+      tabsBar.append(lanesTabBtn, depsTabBtn);
+      this.calloutEl.append(tabsBar);
+    }
+
+    if (this.stationCalloutTab === 'lanes' && hasLanes) {
+      if (laneRails.length > 0) {
+        const lanesWrap = document.createElement('div');
+        lanesWrap.className = 'station-lanes-list';
+
+        for (const item of laneRails) {
+          const card = document.createElement('div');
+          const isUncertainLane = item.candidate || uncertainRoutes.has(item.routeId);
+          card.className = `station-lane-card${isUncertainLane ? ' is-uncertain' : ''}`;
+          card.style.setProperty('--accent', item.color);
+
+          const cardTop = document.createElement('div');
+          cardTop.className = 'station-lane-card-top';
+
+          const leftMeta = document.createElement('div');
+          leftMeta.className = 'station-lane-card-title';
+          const textStack = document.createElement('div');
+          textStack.className = 'station-lane-title-col';
+          const titleMain = document.createElement('div');
+          titleMain.className = 'station-lane-title-main';
+          const lbl = document.createElement('strong');
+          lbl.textContent = item.title;
+          const dir = document.createElement('span');
+          dir.className = 'station-lane-card-dir';
+          const cleanDir = item.directionLabel
+            .replace(/^toward\s+/i, '→ ')
+            .replace(/^arah\s+/i, '→ ')
+            .replace(/\s*\(pair[^)]*\)/i, '');
+          dir.textContent = cleanDir.startsWith('→') ? cleanDir : `→ ${cleanDir}`;
+          titleMain.append(lbl, dir);
+          textStack.append(titleMain);
+
+          if (item.platformInfo) {
+            const platSub = document.createElement('div');
+            platSub.className = 'station-lane-platform-sub';
+            platSub.textContent = this.locale === 'id' ? item.platformInfo.id : item.platformInfo.en;
+            textStack.append(platSub);
+          }
+
+          leftMeta.append(createSquircleIcon('track', item.color, 'sm'), textStack);
+
+          cardTop.append(leftMeta);
+
+          if (item.boardCode && item.laneId) {
+            const focusBtn = document.createElement('button');
+            focusBtn.type = 'button';
+            focusBtn.className = 'station-lane-focus-btn';
+            const focusLabel = this.locale === 'id' ? 'Sorot jalur' : 'Focus track';
+            focusBtn.setAttribute('aria-label', focusLabel);
+            focusBtn.title = focusLabel;
+            focusBtn.append(createTransitIcon('eye', undefined, 15));
+            focusBtn.addEventListener('click', () =>
+              this.callbacks.onSelectBoardLaneById(item.boardCode!, item.laneId!),
+            );
+            cardTop.append(focusBtn);
+          }
+
+          const railEl = this.buildRailDiagramElement(item.rail, item.color, !item.isActive || item.candidate);
+          card.append(cardTop, railEl);
+          lanesWrap.append(card);
+        }
+
+        this.calloutEl.append(lanesWrap);
+      } else if (board && board.lanes.length > 0) {
+        const laneGrid = document.createElement('div');
+        laneGrid.className = 'lane-chip-grid';
+        for (const lane of board.lanes.slice(0, 8)) {
+          const isAct = Boolean(activeRoutes[`${board.code}|${lane.routeId}`]);
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `lane-chip${!isAct || lane.candidate ? ' is-striped' : ''}`;
+          btn.style.setProperty('--chip-color', lane.color);
+          btn.textContent = lane.label.replace(/\s*\([^)]*\)/, '');
+          btn.addEventListener('click', () => this.callbacks.onSelectBoardLaneById(board.code, lane.id));
+          laneGrid.append(btn);
+        }
+        this.calloutEl.append(laneGrid);
+      }
+      this.calloutEl.append(this.makeDonateFooter());
+      this.calloutEl.scrollTop = prevCalloutScroll;
+      return;
+    }
+
+    // Departures tab
+    if (departures.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'callout-rail-empty';
+      empty.textContent = str.noDepartures;
+      this.calloutEl.append(empty, this.makeDonateFooter());
+      return;
+    }
+
+    const list = document.createElement('div');
+    list.className = 'dep-list';
+    for (const dep of departures) {
+      list.append(this.createDepartureRow(dep));
+    }
+    this.calloutEl.append(list, this.makeDonateFooter());
+    // Preserve exact unified scroll position across live schedule refreshes (never jumps back to top!)
+    this.calloutEl.scrollTop = prevCalloutScroll;
+  }
+
+  private createDepartureRow(dep: StationDeparture): HTMLButtonElement {
+    const str = t(this.locale);
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'dep-row';
+    row.style.setProperty('--dep-color', ROUTE_COLORS[dep.routeId]);
+
+    const left = document.createElement('div');
+    left.className = 'dep-left';
+    const depTextCol = document.createElement('div');
+    depTextCol.className = 'dep-text-col';
+    const depTopLine = document.createElement('div');
+    depTopLine.className = 'dep-top-line';
+    const num = document.createElement('span');
+    num.className = 'dep-num';
+    num.textContent = dep.trainNumber;
+    const hs = document.createElement('span');
+    hs.className = 'dep-headsign';
+    hs.textContent = dep.headsign;
+    depTopLine.append(num, hs);
+    depTextCol.append(depTopLine);
+
+    const metaPills = document.createElement('div');
+    metaPills.className = 'dep-meta-pills';
+
+    const stName = dep.statusStationName;
+    let statusText: string;
+    if (this.locale === 'id') {
+      if (dep.status === 'MOVING') statusText = 'Berjalan';
+      else if (dep.status === 'STOPPED') statusText = stName ? `Berhenti ${stName}` : 'Berhenti';
+      else if (dep.status === 'DEPARTING') statusText = stName ? `Berangkat ${stName}` : 'Berangkat';
+      else statusText = stName ? `Datang ${stName}` : 'Tiba';
+    } else {
+      if (dep.status === 'MOVING') statusText = 'Moving';
+      else if (dep.status === 'STOPPED') statusText = stName ? `Stopped ${stName}` : 'Stopped';
+      else if (dep.status === 'DEPARTING') statusText = stName ? `Departing ${stName}` : 'Departing';
+      else statusText = stName ? `Arriving ${stName}` : 'Arriving';
+    }
+
+    const statusEl = document.createElement('span');
+    statusEl.className = `dep-status-pill is-${dep.status.toLowerCase()}`;
+    statusEl.textContent = statusText;
+    metaPills.append(statusEl);
+
+    const platLabel = this.locale === 'id' ? dep.platformId : dep.platformEn;
+    if (platLabel) {
+      const platEl = document.createElement('span');
+      platEl.className = 'dep-platform-tag';
+      platEl.textContent = platLabel;
+      metaPills.append(platEl);
+    }
+    depTextCol.append(metaPills);
+
+    left.append(createSquircleIcon('train', ROUTE_COLORS[dep.routeId], 'sm'), depTextCol);
+
+    const right = document.createElement('div');
+    right.className = 'dep-right';
+    const tm = document.createElement('span');
+    tm.className = 'dep-time';
+    tm.textContent = formatClock(dep.departureSec).slice(0, 5);
+    const eta = document.createElement('span');
+    eta.className = 'dep-eta';
+    eta.textContent = dep.atStation ? str.arriving : `${dep.etaMin} ${str.etaMin}`;
+    right.append(tm, eta);
+
+    row.append(left, right);
+    row.addEventListener('click', () => this.callbacks.onSelectDepartureTrip(dep.tripId, dep.routeId));
+    return row;
+  }
+
+  public showLaneCallout(
+    board: StationBoard,
+    lane: BoardLane,
+    isActive: boolean,
+    rail?: LaneRailModel,
+    approachingDepartures: StationDeparture[] = [],
+  ): void {
+    const str = t(this.locale);
+    this.recordRecentHistory({
+      kind: 'lane',
+      key: `ln:${board.code}:${lane.id}`,
+      boardCode: board.code,
+      laneId: lane.id,
+      routeId: lane.routeId,
+      title: `${board.name} · ${lane.label.replace(/\s*\([^)]*\)/, '')}`,
+      sub: lane.direction || str.routes[lane.routeId],
+      color: lane.color,
+    });
+    this.calloutEl.style.setProperty('--accent', lane.color);
+    this.calloutEl.classList.remove('hidden');
+    document.body.classList.add('has-selection');
+
+    const badgeText = lane.candidate
+      ? str.stripedCandidate
+      : isActive
+        ? str.solidActive
+        : str.stripedFallback;
+
+    this.calloutEl.innerHTML = '';
+    const top = document.createElement('div');
+    top.className = 'callout-top';
+
+    const badges = document.createElement('div');
+    badges.className = 'callout-badges';
+    const rPill = document.createElement('span');
+    rPill.className = 'callout-pill';
+    rPill.textContent = str.routes[lane.routeId];
+    const statePill = document.createElement('span');
+    statePill.className = `callout-pill${!isActive || lane.candidate ? ' is-striped' : ''}`;
+    statePill.textContent = badgeText;
+    badges.append(rPill, statePill);
+
+    top.append(badges, this.makeCloseButton(str.close));
+
+    // < Prev / Title / Next > lane switcher
+    const navRow = document.createElement('div');
+    navRow.className = 'lane-nav-row';
+    const prevBtn = document.createElement('button');
+    prevBtn.type = 'button';
+    prevBtn.className = 'lane-nav-btn';
+    prevBtn.setAttribute('aria-label', str.prevLane);
+    prevBtn.textContent = '‹';
+    prevBtn.addEventListener('click', () => this.callbacks.onCycleLane(board.code, -1));
+
+    const title = document.createElement('div');
+    title.className = 'callout-title is-centered';
+    title.append(createSquircleIcon('track', lane.color, 'sm'), document.createTextNode(` ${board.name} · ${lane.label}`));
+
+    const nextBtn = document.createElement('button');
+    nextBtn.type = 'button';
+    nextBtn.className = 'lane-nav-btn';
+    nextBtn.setAttribute('aria-label', str.nextLane);
+    nextBtn.textContent = '›';
+    nextBtn.addEventListener('click', () => this.callbacks.onCycleLane(board.code, 1));
+    navRow.append(prevBtn, title, nextBtn);
+
+    const sub = document.createElement('div');
+    sub.className = 'callout-sub';
+    sub.textContent = lane.direction ? `${str.direction}: ${lane.direction}` : str.provenanceNote;
+
+    this.calloutEl.append(top, navRow, sub);
+
+    if (rail) {
+      this.calloutEl.append(this.buildRailDiagramElement(rail, lane.color, !isActive || lane.candidate));
+    }
+
+    if (approachingDepartures.length > 0) {
+      const list = document.createElement('div');
+      list.className = 'dep-list lane-dep-list';
+      for (const dep of approachingDepartures.slice(0, 2)) {
+        list.append(this.createDepartureRow(dep));
+      }
+      this.calloutEl.append(list);
+    }
+    this.calloutEl.append(this.makeDonateFooter());
+  }
+
+  private createMotionGlyphSvg(phase: RailTrainMotionPhase): HTMLElement {
+    const glyph = document.createElement('span');
+    glyph.className = `rail-motion-glyph is-${phase.toLowerCase()}`;
+    glyph.setAttribute('aria-hidden', 'true');
+    if (phase === 'STOPPED') {
+      glyph.innerHTML =
+        '<svg width="6" height="10" viewBox="0 0 6 10"><path d="M3 1.2v7.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
+    } else if (phase === 'TRANSITION') {
+      glyph.innerHTML =
+        '<svg width="7" height="10" viewBox="0 0 7 10"><path d="M1.5 1.8L5.2 5 1.5 8.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    } else {
+      glyph.innerHTML =
+        '<svg width="11" height="10" viewBox="0 0 11 10"><path d="M1.3 1.8L4.8 5 1.3 8.2M5.7 1.8L9.2 5 5.7 8.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    }
+    return glyph;
+  }
+
+  public showRouteCallout(model: RouteVerticalModel): void {
+    const str = t(this.locale);
+    const sameRoute = this.calloutEl.dataset.routeId === model.routeId;
+    const prevScroll = sameRoute ? this.calloutEl.scrollTop : 0;
+    delete this.calloutEl.dataset.stationId;
+    this.calloutEl.dataset.routeId = model.routeId;
+    if (!sameRoute) {
+      this.routeVerticalDirFilter = 'ALL';
+      this.recordRecentHistory({
+        kind: 'route',
+        key: `rt:${model.routeId}`,
+        routeId: model.routeId,
+        title: this.locale === 'id' ? `Lintas ${str.routes[model.routeId]}` : `${str.routes[model.routeId]} Line`,
+        sub: `${model.startLabel} ↔ ${model.endLabel}`,
+        color: model.color,
+      });
+    }
+
+    this.calloutEl.style.setProperty('--accent', model.color);
+    this.calloutEl.classList.remove('hidden');
+    document.body.classList.add('has-selection');
+
+    this.calloutEl.innerHTML = '';
+
+    // Same Style 2 detail callout header as station & train details
+    const headerRow = document.createElement('div');
+    headerRow.className = 'callout-header';
+    const headerMain = document.createElement('div');
+    headerMain.className = 'callout-header-main';
+    const headerText = document.createElement('div');
+    headerText.className = 'callout-header-text';
+
+    const title = document.createElement('div');
+    title.className = 'callout-title';
+    title.textContent =
+      this.locale === 'id'
+        ? `LINTAS ${str.routes[model.routeId].toUpperCase()}`
+        : `${str.routes[model.routeId].toUpperCase()} LINE`;
+
+    const metaLine = document.createElement('div');
+    metaLine.className = 'callout-meta-line';
+    metaLine.textContent =
+      this.locale === 'id'
+        ? `${model.totalActiveTrains} KA aktif · ${model.stations.length} stasiun · Jadwal referensi`
+        : `${model.totalActiveTrains} active trains · ${model.stations.length} stations · Reference schedule`;
+
+    headerText.append(title, metaLine);
+    headerMain.append(createSquircleIcon('track', model.color, 'lg'), headerText);
+    headerRow.append(headerMain, this.makeCloseButton(str.close));
+
+    // Compact direction filter bar (All | ↓ End | ↑ Start)
+    const dirTabs = document.createElement('div');
+    dirTabs.className = 'vrail-dir-tabs';
+    const dirDefs: { id: 'ALL' | 'DOWN' | 'UP'; label: string }[] = [
+      { id: 'ALL', label: str.allRoutes },
+      { id: 'DOWN', label: `↓ ${model.endLabel}` },
+      { id: 'UP', label: `↑ ${model.startLabel}` },
+    ];
+    for (const dd of dirDefs) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `vrail-dir-btn${this.routeVerticalDirFilter === dd.id ? ' is-active' : ''}`;
+      btn.textContent = dd.label;
+      btn.addEventListener('click', () => {
+        if (this.routeVerticalDirFilter === dd.id) return;
+        this.routeVerticalDirFilter = dd.id;
+        this.showRouteCallout(model);
+      });
+      dirTabs.append(btn);
+    }
+
+    // Vertical route track illustration: Station 1 -> Train pills (ETA to next + motion glyph) -> Next Station
+    const list = document.createElement('div');
+    list.className = 'vrail-list';
+
+    const makeTrainPill = (tr: RouteVerticalModel['stations'][number]['atStationTrains'][number]) => {
+      const row = document.createElement('div');
+      row.className = 'vrail-train-row';
+
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.className = 'vrail-train-pill';
+      const etaLabel = tr.atStation
+        ? str.arriving
+        : `${Math.max(1, Math.round(tr.etaToNextSec / 60))} ${str.etaMin}`;
+      const txt = document.createElement('span');
+      txt.textContent = etaLabel;
+      pill.append(txt, this.createMotionGlyphSvg(tr.motionPhase));
+      pill.title = `KA ${tr.trainNumber} → ${tr.headsign}`;
+      pill.addEventListener('click', () => this.callbacks.onSelectDepartureTrip(tr.tripId, tr.routeId));
+
+      const dirHint = document.createElement('span');
+      dirHint.className = 'vrail-train-next';
+      const arrow = tr.verticalDir === 'DOWN' ? '↓' : '↑';
+      dirHint.textContent = `${arrow} ${tr.nextStationName}`;
+
+      row.append(pill, dirHint);
+      return row;
+    };
+
+    const filterTrain = (tr: RouteVerticalModel['stations'][number]['atStationTrains'][number]) =>
+      this.routeVerticalDirFilter === 'ALL' || tr.verticalDir === this.routeVerticalDirFilter;
+
+    for (let i = 0; i < model.stations.length; i++) {
+      const st = model.stations[i];
+      const isLast = i === model.stations.length - 1;
+      const atTrains = st.atStationTrains.filter(filterTrain);
+      const midTrains = st.betweenNextTrains.filter(filterTrain);
+
+      const nodeWrap = document.createElement('div');
+      nodeWrap.className = `vrail-node-wrap${isLast ? ' is-last' : ''}`;
+
+      // Station row (clickable to inspect station)
+      const stBtn = document.createElement('button');
+      stBtn.type = 'button';
+      stBtn.className = `vrail-station-row${st.isTerminus ? ' is-terminus' : ''}`;
+      const dot = document.createElement('span');
+      const isTransit = TRANSIT_STATION_IDS.has(st.stationId);
+      dot.className = `vrail-dot${isTransit ? ' is-transit' : ''}`;
+      if (isTransit) dot.textContent = 'T';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'vrail-station-name';
+      nameEl.textContent = st.label;
+      const codeEl = document.createElement('span');
+      codeEl.className = 'vrail-station-code';
+      codeEl.textContent = st.stationId;
+      stBtn.append(dot, nameEl, codeEl);
+      stBtn.addEventListener('click', () => this.callbacks.onSelectStation(st.station, false));
+      nodeWrap.append(stBtn);
+
+      // Trains stopped at this station + trains moving toward next station
+      if (atTrains.length > 0 || (!isLast && midTrains.length > 0)) {
+        const segWrap = document.createElement('div');
+        segWrap.className = 'vrail-seg-trains';
+        for (const tr of atTrains) {
+          segWrap.append(makeTrainPill(tr));
+        }
+        if (!isLast) {
+          for (const tr of midTrains) {
+            segWrap.append(makeTrainPill(tr));
+          }
+        }
+        nodeWrap.append(segWrap);
+      }
+
+      list.append(nodeWrap);
+    }
+
+    this.calloutEl.append(headerRow, dirTabs, list, this.makeDonateFooter());
+    this.calloutEl.scrollTop = prevScroll;
+  }
+
+  private makeDonateFooter(): HTMLElement {
+    const wrap = document.createElement('div');
+    wrap.className = 'panel-donate-footer';
+
+    const fbLink = document.createElement('a');
+    fbLink.className = 'mini-feedback-btn';
+    fbLink.href = COMMUNITY_LINKS.feedbackUrl;
+    fbLink.target = '_blank';
+    fbLink.rel = 'noopener noreferrer';
+    fbLink.textContent = this.locale === 'id' ? 'Masukan & Bug ↗' : 'Feedback & Bugs ↗';
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'mini-donate-btn';
+    btn.textContent = this.locale === 'id' ? '♡ Dukung (QRIS)' : '♡ Support (QRIS)';
+    btn.addEventListener('click', () => this.callbacks.onOpenQris());
+
+    wrap.append(fbLink, btn);
+    return wrap;
+  }
+
+  public hideCallout(): void {
+    this.calloutEl.classList.add('hidden');
+    delete this.calloutEl.dataset.stationId;
+    delete this.calloutEl.dataset.routeId;
+    document.body.classList.remove('has-selection');
+  }
+
+  public refreshJourneyResults(): void {
+    if (!this.journeyResultsEl) return;
+    const str = t(this.locale);
+    this.journeyResultsEl.innerHTML = '';
+
+    if (this.journeyOrigin === this.journeyDest) {
+      const msg = document.createElement('div');
+      msg.className = 'provenance-note';
+      msg.textContent = str.pickDifferent;
+      this.journeyResultsEl.append(msg);
+      return;
+    }
+
+    const options = this.callbacks.onPlanJourney(this.journeyOrigin, this.journeyDest);
+    if (options.length === 0) {
+      const msg = document.createElement('div');
+      msg.className = 'provenance-note';
+      msg.textContent = str.noJourneys;
+      this.journeyResultsEl.append(msg);
+      return;
+    }
+
+    for (const opt of options) {
+      const card = document.createElement('div');
+      card.className = 'journey-card';
+      card.style.setProperty('--accent', ROUTE_COLORS[opt.legs[0].routeId]);
+
+      const head = document.createElement('div');
+      head.className = 'journey-card-head';
+      const times = document.createElement('span');
+      times.className = 'journey-times';
+      times.textContent = `${formatClock(opt.departSec).slice(0, 5)} → ${formatClock(opt.arriveSec).slice(0, 5)}`;
+      const dur = document.createElement('span');
+      dur.className = 'journey-dur';
+      dur.textContent = `${opt.totalDurationMin} ${str.etaMin}`;
+      head.append(times, dur);
+
+      const tag = document.createElement('div');
+      tag.className = 'journey-tag';
+      tag.textContent =
+        opt.kind === 'DIRECT'
+          ? `${str.direct} · KA ${opt.legs[0].trainNumber}`
+          : `${str.oneTransfer} ${opt.transferStationName} (${opt.waitMin} ${str.etaMin} ${str.waitLabel})`;
+
+      const legsWrap = document.createElement('div');
+      legsWrap.className = 'journey-legs';
+      for (const leg of opt.legs) {
+        const legRow = document.createElement('button');
+        legRow.type = 'button';
+        legRow.className = 'journey-leg-btn';
+        const txt = document.createElement('span');
+        txt.className = 'journey-leg-text';
+        txt.textContent = `${str.routes[leg.routeId]} ${leg.trainNumber}: ${leg.fromId} → ${leg.toId}`;
+        const cta = document.createElement('span');
+        cta.className = 'journey-leg-cta';
+        cta.textContent = str.showOnMap;
+        legRow.append(createSquircleIcon('train', ROUTE_COLORS[leg.routeId], 'sm'), txt, cta);
+        legRow.addEventListener('click', () => {
+          this.sheetExpanded = false;
+          this.sidebarEl.classList.remove('is-expanded');
+          this.callbacks.onShowJourneyLeg(leg.tripId, leg.fromId);
+        });
+        legsWrap.append(legRow);
+      }
+
+      card.append(head, tag, legsWrap);
+      this.journeyResultsEl.append(card);
+    }
+  }
+
+  private makeCloseButton(ariaLabel: string): HTMLButtonElement {
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'callout-close';
+    closeBtn.type = 'button';
+    closeBtn.setAttribute('aria-label', ariaLabel);
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', () => this.callbacks.onClearSelection());
+    return closeBtn;
+  }
+
+  private renderStaticChrome(): void {
+    const str = t(this.locale);
+
+    // 1. Top route filter pills
+    this.routePillsEl.innerHTML = '';
+    const allBtn = document.createElement('button');
+    allBtn.type = 'button';
+    allBtn.className = `route-pill${this.routeFilter === 'ALL' ? ' is-active' : ''}`;
+    allBtn.dataset.route = 'ALL';
+    allBtn.textContent = str.allRoutes;
+    allBtn.addEventListener('click', () => this.callbacks.onRouteFilterChange('ALL'));
+    this.routePillsEl.append(allBtn);
+
+    const ROUTE_SHORT: Record<RouteId, string> = {
+      BOGOR: 'BGR',
+      CIKARANG: 'CKR',
+      RANGKASBITUNG: 'RKB',
+      TANGERANG: 'TNG',
+      TANJUNGPRIUK: 'TJP',
+    };
+
+    for (const r of ROUTE_ORDER) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `route-pill${this.routeFilter === r ? ' is-active' : ''}`;
+      btn.dataset.route = r;
+      btn.title = str.routes[r];
+      const dot = document.createElement('span');
+      dot.className = 'route-dot';
+      dot.style.background = ROUTE_COLORS[r];
+      const fullSpan = document.createElement('span');
+      fullSpan.className = 'route-pill-full';
+      fullSpan.textContent = str.routes[r];
+      const shortSpan = document.createElement('span');
+      shortSpan.className = 'route-pill-short';
+      shortSpan.textContent = ROUTE_SHORT[r];
+      btn.append(dot, fullSpan, shortSpan);
+      btn.addEventListener('click', () => this.callbacks.onRouteFilterChange(r));
+      this.routePillsEl.append(btn);
+    }
+
+    // 2. Sidebar / Mobile GPU bottom sheet
+    this.sidebarEl.innerHTML = '';
+    const handleBtn = document.createElement('button');
+    handleBtn.type = 'button';
+    handleBtn.className = 'sheet-handle-btn';
+    handleBtn.setAttribute('aria-label', 'Toggle panel');
+    const handleBar = document.createElement('span');
+    handleBar.className = 'sheet-handle-bar';
+    handleBtn.append(handleBar);
+
+    // Remove any detached mobile top search header before re-rendering chrome
+    if (this.headerHostEl && this.headerHostEl.parentElement !== this.sidebarEl) {
+      this.headerHostEl.remove();
+    }
+
+    const header = document.createElement('div');
+    header.className = 'sidebar-header';
+    this.headerHostEl = header;
+
+    const searchWrap = document.createElement('div');
+    searchWrap.className = 'search-wrap';
+    const searchIcon = createTransitIcon('search', undefined, 15);
+    searchIcon.classList.add('search-icon');
+
+    this.searchInputEl = document.createElement('input');
+    this.searchInputEl.type = 'search';
+    this.searchInputEl.className = 'search-input';
+    this.searchInputEl.placeholder = str.searchPlaceholder;
+    this.searchInputEl.setAttribute('aria-label', str.searchPlaceholder);
+    this.searchInputEl.setAttribute('autocomplete', 'off');
+
+    this.searchDropdownEl = document.createElement('div');
+    this.searchDropdownEl.className = 'search-dropdown hidden';
+    this.searchDropdownEl.setAttribute('role', 'listbox');
+
+    this.searchInputEl.addEventListener('input', () => {
+      const q = this.searchInputEl?.value || '';
+      this.renderSearchDropdown(q);
+      if (this.activeTab === 'overview') {
+        this.renderStationList(q);
+      }
+    });
+    this.searchInputEl.addEventListener('focus', () => {
+      const q = this.searchInputEl?.value || '';
+      this.renderSearchDropdown(q);
+    });
+    this.searchInputEl.addEventListener('blur', () => {
+      // Allow click on dropdown option before hiding
+      window.setTimeout(() => {
+        if (!searchWrap.contains(document.activeElement)) {
+          this.searchDropdownEl?.classList.add('hidden');
+        }
+      }, 150);
+    });
+    this.searchInputEl.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        const firstBtn = this.searchDropdownEl?.querySelector<HTMLButtonElement>('.search-result-item');
+        if (firstBtn) {
+          e.preventDefault();
+          firstBtn.click();
+        }
+      } else if (e.key === 'Escape') {
+        this.searchDropdownEl?.classList.add('hidden');
+      }
+    });
+
+    searchWrap.append(searchIcon, this.searchInputEl, this.searchDropdownEl);
+    header.append(searchWrap);
+
+    // 3-tab bar
+    const tablist = document.createElement('div');
+    tablist.className = 'sidebar-tabs';
+    tablist.setAttribute('role', 'tablist');
+    const tabDefs: { id: SidebarTab; label: string }[] = [
+      { id: 'overview', label: str.tabOverview },
+      { id: 'journey', label: str.tabJourney },
+      { id: 'sources', label: str.tabSources },
+    ];
+    for (const td of tabDefs) {
+      const tb = document.createElement('button');
+      tb.type = 'button';
+      tb.setAttribute('role', 'tab');
+      tb.setAttribute('aria-selected', this.activeTab === td.id ? 'true' : 'false');
+      tb.className = `sidebar-tab${this.activeTab === td.id ? ' is-active' : ''}`;
+      tb.textContent = td.label;
+      tb.addEventListener('click', () => this.setActiveTab(td.id));
+      tablist.append(tb);
+    }
+
+    const body = document.createElement('div');
+    body.className = 'sidebar-body';
+
+    // Reset live element refs before rendering active tab
+    this.clockTextEl = null;
+    this.playBtnEl = null;
+    this.timeSliderEl = null;
+    this.stationListEl = null;
+    this.journeyResultsEl = null;
+    this.routeCountEls.clear();
+
+    if (this.activeTab === 'overview') {
+      this.renderOverviewTab(body);
+    } else if (this.activeTab === 'journey') {
+      this.renderJourneyTab(body);
+    } else {
+      this.renderSourcesTab(body);
+    }
+    body.append(this.makeDonateFooter());
+
+    // Mobile-only compact clock bar right where the search bar previously sat (top of mobile sheet)
+    const mobileClockBar = document.createElement('div');
+    mobileClockBar.className = 'mobile-sheet-clock';
+    const mobileClockLeft = document.createElement('div');
+    mobileClockLeft.className = 'clock-value';
+    const mobileDot = document.createElement('span');
+    mobileDot.className = 'live-dot';
+    this.mobileClockTextEl = document.createElement('span');
+    this.mobileClockTextEl.textContent = '--:--:-- WIB';
+    mobileClockLeft.append(mobileDot, this.mobileClockTextEl);
+
+    const mobileSimTag = document.createElement('span');
+    mobileSimTag.className = `sim-tag${this.simMode ? ' is-sim' : ' is-now'}`;
+    mobileSimTag.textContent = this.simMode
+      ? this.locale === 'id'
+        ? 'SIMULASI'
+        : 'SIMULATION'
+      : this.locale === 'id'
+        ? 'JADWAL SAAT INI'
+        : 'CURRENT SCHEDULE';
+    mobileClockBar.append(mobileClockLeft, mobileSimTag);
+
+    this.sidebarEl.append(handleBtn, header, mobileClockBar, tablist, body);
+    this.attachMobileSheetDrag([handleBtn, mobileClockBar], handleBtn);
+    this.syncHeaderPlacement();
+    this.schematicPillEl.textContent = str.schematicBadge;
+  }
+
+  /** Smooth pointer (touch + mouse) drag on the mobile bottom sheet handle & clock header to expand or collapse */
+  private attachMobileSheetDrag(targets: HTMLElement[], tapToggleEl: HTMLElement): void {
+    let startY = 0;
+    let dragging = false;
+    let activePointerId: number | null = null;
+    let lastDeltaY = 0;
+    let didMove = false;
+    let currentY = 0;
+
+    const getCollapsedY = () => Math.max(0, (this.sidebarEl.getBoundingClientRect().height || 520) - 122);
+
+    let activeTarget: HTMLElement | null = null;
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (window.innerWidth > 768 || e.button > 0) return;
+      startY = e.clientY;
+      lastDeltaY = 0;
+      didMove = false;
+      dragging = true;
+      activePointerId = e.pointerId;
+      activeTarget = e.currentTarget as HTMLElement | null;
+      currentY = this.sheetExpanded ? 0 : getCollapsedY();
+      this.sidebarEl.style.transition = 'none';
+      try {
+        activeTarget?.setPointerCapture(e.pointerId);
+      } catch {}
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!dragging || e.pointerId !== activePointerId) return;
+      const dy = e.clientY - startY;
+      lastDeltaY = dy;
+      if (Math.abs(dy) > 5) didMove = true;
+      const collapsedY = getCollapsedY();
+      const base = this.sheetExpanded ? 0 : collapsedY;
+      currentY = Math.max(0, Math.min(collapsedY, base + dy));
+      this.sidebarEl.style.transform = `translate3d(0, ${currentY}px, 0)`;
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (!dragging || e.pointerId !== activePointerId) return;
+      dragging = false;
+      activePointerId = null;
+      const startedOnTapToggle = activeTarget === tapToggleEl;
+      activeTarget = null;
+      const collapsedY = getCollapsedY();
+      this.sidebarEl.style.transition = '';
+      this.sidebarEl.style.transform = '';
+      if (didMove) {
+        if (lastDeltaY < -28 || (!this.sheetExpanded && currentY < collapsedY * 0.65)) {
+          this.setSheetExpanded(true);
+        } else if (lastDeltaY > 28 || (this.sheetExpanded && currentY > collapsedY * 0.35)) {
+          this.setSheetExpanded(false);
+        } else {
+          this.setSheetExpanded(this.sheetExpanded);
+        }
+      } else if (startedOnTapToggle) {
+        this.setSheetExpanded(!this.sheetExpanded);
+      }
+    };
+
+    if (this.sheetDragCleanup) {
+      this.sheetDragCleanup();
+      this.sheetDragCleanup = null;
+    }
+    for (const el of targets) {
+      el.addEventListener('pointerdown', onPointerDown);
+    }
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    this.sheetDragCleanup = () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }
+
+  private renderOverviewTab(body: HTMLElement): void {
+    const str = t(this.locale);
+
+    // Clock (real current WIB time by default) + Simulation Mode toggle at bottom with controls
+    const clockCard = document.createElement('div');
+    clockCard.className = 'clock-card';
+    const clockRow = document.createElement('div');
+    clockRow.className = 'clock-row';
+    const clockVal = document.createElement('div');
+    clockVal.className = 'clock-value';
+    const dot = document.createElement('span');
+    dot.className = 'live-dot';
+    this.clockTextEl = document.createElement('span');
+    this.clockTextEl.textContent = '--:--:-- WIB';
+    clockVal.append(dot, this.clockTextEl);
+
+    const simTag = document.createElement('span');
+    simTag.className = `sim-tag${this.simMode ? ' is-sim' : ' is-now'}`;
+    simTag.textContent = this.simMode
+      ? this.locale === 'id'
+        ? 'SIMULASI'
+        : 'SIMULATION'
+      : this.locale === 'id'
+        ? 'JADWAL SAAT INI'
+        : 'CURRENT SCHEDULE';
+    clockRow.append(clockVal, simTag);
+
+    // Simulation mode toggle switch at bottom of clock card
+    const simToggleRow = document.createElement('label');
+    simToggleRow.className = 'sim-toggle-row';
+    const simToggleLabel = document.createElement('span');
+    simToggleLabel.className = 'sim-toggle-label';
+    simToggleLabel.textContent = this.locale === 'id' ? 'Mode simulasi waktu' : 'Time simulation mode';
+    const simToggleInput = document.createElement('input');
+    simToggleInput.type = 'checkbox';
+    simToggleInput.className = 'sim-toggle-input';
+    simToggleInput.checked = this.simMode;
+    simToggleInput.setAttribute('aria-label', simToggleLabel.textContent);
+    simToggleInput.addEventListener('change', () => {
+      this.callbacks.onToggleSimMode(simToggleInput.checked);
+    });
+    const simToggleTrack = document.createElement('span');
+    simToggleTrack.className = 'sim-toggle-switch';
+    simToggleRow.append(simToggleLabel, simToggleInput, simToggleTrack);
+
+    clockCard.append(clockRow, simToggleRow);
+
+    if (this.simMode) {
+      const simControlsWrap = document.createElement('div');
+      simControlsWrap.className = 'sim-controls-wrap';
+
+      const controlsRow = document.createElement('div');
+      controlsRow.className = 'controls-row';
+      this.playBtnEl = document.createElement('button');
+      this.playBtnEl.type = 'button';
+      this.playBtnEl.className = 'ctrl-btn is-primary';
+      this.playBtnEl.textContent = this.isPlaying ? str.pause : str.play;
+      this.playBtnEl.addEventListener('click', () => this.callbacks.onPlayPause());
+
+      const nowBtn = document.createElement('button');
+      nowBtn.type = 'button';
+      nowBtn.className = 'ctrl-btn';
+      nowBtn.textContent = str.nowBtn;
+      nowBtn.addEventListener('click', () => this.callbacks.onSyncNow());
+
+      const speedSel = document.createElement('select');
+      speedSel.className = 'speed-select';
+      speedSel.setAttribute('aria-label', str.speed);
+      for (const s of [1, 5, 15, 30]) {
+        const opt = document.createElement('option');
+        opt.value = String(s);
+        opt.textContent = `${s}×`;
+        if (s === this.speed) opt.selected = true;
+        speedSel.append(opt);
+      }
+      speedSel.addEventListener('change', () => {
+        this.speed = Number(speedSel.value);
+        this.callbacks.onSpeedChange(this.speed);
+      });
+      controlsRow.append(this.playBtnEl, nowBtn, speedSel);
+
+      this.timeSliderEl = document.createElement('input');
+      this.timeSliderEl.type = 'range';
+      this.timeSliderEl.className = 'time-slider';
+      this.timeSliderEl.min = '240';
+      this.timeSliderEl.max = '1439';
+      this.timeSliderEl.value = String(17 * 60 + 30);
+      this.timeSliderEl.setAttribute('aria-label', str.resetTime);
+      this.timeSliderEl.addEventListener('input', () => {
+        this.callbacks.onScrub(Number(this.timeSliderEl!.value) * 60);
+      });
+
+      simControlsWrap.append(controlsRow, this.timeSliderEl);
+      clockCard.append(simControlsWrap);
+    }
+    body.append(clockCard);
+
+    if (this.isWeekend) {
+      const banner = document.createElement('div');
+      banner.className = 'weekend-banner';
+      banner.textContent = str.weekendBanner;
+      body.append(banner);
+    }
+
+    const linesLabel = document.createElement('div');
+    linesLabel.className = 'section-label';
+    linesLabel.textContent = str.fiveLines;
+
+    const routeList = document.createElement('div');
+    routeList.className = 'route-list';
+    for (const r of ROUTE_ORDER) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `route-card${this.routeFilter === r ? ' is-selected' : ''}`;
+      card.dataset.route = r;
+      card.style.setProperty('--accent', ROUTE_COLORS[r]);
+      const name = document.createElement('span');
+      name.className = 'route-card-name';
+      name.textContent = str.routes[r];
+      const count = document.createElement('span');
+      count.className = 'route-card-count';
+      count.textContent = '0';
+      this.routeCountEls.set(r, count);
+      card.append(name, count);
+      card.addEventListener('click', () => {
+        this.callbacks.onRouteFilterChange(this.routeFilter === r ? 'ALL' : r);
+      });
+      routeList.append(card);
+    }
+
+    const stLabel = document.createElement('div');
+    stLabel.className = 'section-label';
+    stLabel.textContent = str.topStations;
+
+    this.stationListEl = document.createElement('div');
+    this.stationListEl.className = 'station-list';
+    this.renderStationList('');
+
+    const note = document.createElement('div');
+    note.className = 'provenance-note';
+    note.textContent = str.provenanceNote;
+
+    body.append(linesLabel, routeList, stLabel, this.stationListEl, note);
+  }
+
+  private renderJourneyTab(body: HTMLElement): void {
+    const str = t(this.locale);
+    const form = document.createElement('div');
+    form.className = 'journey-form';
+
+    const sortedStations = [...this.stations].sort((a, b) => a.name.localeCompare(b.name));
+    const makeSelect = (labelText: string, value: string, onChange: (val: string) => void) => {
+      const wrap = document.createElement('label');
+      wrap.className = 'journey-field';
+      const lbl = document.createElement('span');
+      lbl.className = 'section-label';
+      lbl.textContent = labelText;
+      const sel = document.createElement('select');
+      sel.className = 'journey-select';
+      for (const st of sortedStations) {
+        const opt = document.createElement('option');
+        opt.value = st.id;
+        opt.textContent = `${st.name} (${st.id})`;
+        if (st.id === value) opt.selected = true;
+        sel.append(opt);
+      }
+      sel.addEventListener('change', () => onChange(sel.value));
+      wrap.append(lbl, sel);
+      return wrap;
+    };
+
+    const origField = makeSelect(str.originStation, this.journeyOrigin, (val) => {
+      this.journeyOrigin = val;
+      this.refreshJourneyResults();
+    });
+    const swapBtn = document.createElement('button');
+    swapBtn.type = 'button';
+    swapBtn.className = 'ctrl-btn swap-btn';
+    swapBtn.setAttribute('aria-label', str.swapStations);
+    swapBtn.textContent = `⇅ ${str.swapStations}`;
+    swapBtn.addEventListener('click', () => {
+      const tmp = this.journeyOrigin;
+      this.journeyOrigin = this.journeyDest;
+      this.journeyDest = tmp;
+      this.renderStaticChrome();
+    });
+    const destField = makeSelect(str.destStation, this.journeyDest, (val) => {
+      this.journeyDest = val;
+      this.refreshJourneyResults();
+    });
+
+    form.append(origField, swapBtn, destField);
+    this.journeyResultsEl = document.createElement('div');
+    this.journeyResultsEl.className = 'journey-results';
+
+    body.append(form, this.journeyResultsEl);
+    this.refreshJourneyResults();
+  }
+
+  private renderSourcesTab(body: HTMLElement): void {
+    const str = t(this.locale);
+
+    // Compact brand & language preference card (tucked cleanly inside Info/Sources tab)
+    const appCard = document.createElement('div');
+    appCard.className = 'app-settings-card';
+
+    const brandRow = document.createElement('div');
+    brandRow.className = 'app-brand-row';
+    const mark = document.createElement('div');
+    mark.className = 'brand-mark';
+    mark.textContent = 'T';
+    const brandText = document.createElement('div');
+    brandText.className = 'app-brand-text';
+    const brandName = document.createElement('strong');
+    brandName.textContent = 'Trakarta';
+    const brandSub = document.createElement('span');
+    brandSub.textContent = this.locale === 'id' ? 'Peta KRL Jabodetabek' : 'Jabodetabek KRL Transit Map';
+    brandText.append(brandName, brandSub);
+    brandRow.append(mark, brandText);
+
+    const langGroup = document.createElement('div');
+    langGroup.className = 'lang-segmented';
+    langGroup.setAttribute('role', 'group');
+    langGroup.setAttribute('aria-label', 'Language');
+    for (const loc of ['id', 'en'] as const) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `lang-seg-btn${this.locale === loc ? ' is-active' : ''}`;
+      btn.textContent = loc === 'id' ? 'ID' : 'EN';
+      btn.addEventListener('click', () => this.callbacks.onLocaleChange(loc));
+      langGroup.append(btn);
+    }
+
+    appCard.append(brandRow, langGroup);
+    body.append(appCard);
+
+    const head = document.createElement('div');
+    head.className = 'section-label';
+    head.textContent = str.sourcesTitle;
+    body.append(head);
+
+    const cards = [
+      { title: str.sourceScheduledTitle, desc: str.sourceScheduledDesc, badge: 'SCHEDULED', tone: 'is-scheduled' },
+      { title: str.sourceSimulatedTitle, desc: str.sourceSimulatedDesc, badge: 'SIMULATED', tone: 'is-simulated' },
+      { title: str.sourceCandidateTitle, desc: str.sourceCandidateDesc, badge: 'CANDIDATE', tone: 'is-candidate' },
+    ];
+    for (const c of cards) {
+      const card = document.createElement('div');
+      card.className = 'source-card';
+      const badge = document.createElement('span');
+      badge.className = `source-badge ${c.tone}`;
+      badge.textContent = c.badge;
+      const ttl = document.createElement('div');
+      ttl.className = 'source-title';
+      ttl.textContent = c.title;
+      const desc = document.createElement('div');
+      desc.className = 'source-desc';
+      desc.textContent = c.desc;
+      card.append(badge, ttl, desc);
+      body.append(card);
+    }
+
+    const stats = document.createElement('div');
+    stats.className = 'source-stats';
+    stats.textContent = `${this.dataCounts.corridors} corridors · ${this.dataCounts.stations} stations · ${this.dataCounts.boards} boards · ${this.dataCounts.trips} weekday GTFS trips`;
+    const privacy = document.createElement('div');
+    privacy.className = 'weekend-banner';
+    privacy.textContent = str.sourcesPrivacy;
+
+    const reopenBtn = document.createElement('button');
+    reopenBtn.type = 'button';
+    reopenBtn.className = 'ctrl-btn sources-reopen-btn';
+    reopenBtn.textContent =
+      this.locale === 'id' ? 'Info Simulasi, Masukan & QRIS' : 'Simulation Notice, Feedback & QRIS';
+    reopenBtn.addEventListener('click', () => this.callbacks.onOpenWelcome());
+
+    body.append(stats, privacy, reopenBtn);
+  }
+
+  private renderSearchDropdown(rawQuery: string): void {
+    const el = this.searchDropdownEl;
+    if (!el) return;
+    const q = rawQuery.trim().toLowerCase();
+    if (!q) {
+      this.renderRecentHistoryDropdown(el);
+      return;
+    }
+
+    const isId = this.locale === 'id';
+    interface SearchSuggestion {
+      kind: 'station' | 'train';
+      tag: string;
+      title: string;
+      sub: string;
+      color: string;
+      station?: StationInfo;
+      train?: ActiveTrainMeta;
+    }
+
+    const scoreStation = (st: StationInfo): number => {
+      const idL = st.id.toLowerCase();
+      const nameL = st.name.toLowerCase();
+      if (idL === q || nameL === q) return 100;
+      if (idL.startsWith(q)) return 90;
+      if (nameL.startsWith(q)) return 85;
+      if (nameL.includes(q)) return 65;
+      if (idL.includes(q)) return 55;
+      // Lightweight subsequence / typo tolerance for close matches
+      let qi = 0;
+      for (let i = 0; i < nameL.length && qi < q.length; i++) {
+        if (nameL[i] === q[qi]) qi++;
+      }
+      return qi === q.length ? 30 : 0;
+    };
+
+    const rankedStations = this.stations
+      .map((st) => ({ st, score: scoreStation(st) }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score || b.st.calls - a.st.calls);
+
+    const rankedTrains = this.latestTrains
+      .map((tr) => {
+        const numL = tr.trainNumber.toLowerCase();
+        const hsL = tr.headsign.toLowerCase();
+        const toL = tr.toStationName.toLowerCase();
+        let sc = 0;
+        if (numL === q) sc = 100;
+        else if (numL.startsWith(q)) sc = 92;
+        else if (numL.includes(q)) sc = 72;
+        else if (hsL.includes(q) || toL.includes(q)) sc = 60;
+        return { tr, score: sc };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score);
+
+    const picks: SearchSuggestion[] = [];
+    const usedIds = new Set<string>();
+
+    // Slot 1: Closest direct match with keyword (no chip tag — cleanest primary match)
+    const topStation = rankedStations[0];
+    const topTrain = rankedTrains[0];
+    let anchorStation: StationInfo | null = topStation?.st ?? null;
+
+    if (topTrain && (!topStation || topTrain.score > topStation.score)) {
+      const tr = topTrain.tr;
+      picks.push({
+        kind: 'train',
+        tag: '',
+        title: `KA ${tr.trainNumber} → ${tr.headsign}`,
+        sub: `${isId ? 'Menuju' : 'Heading to'} ${tr.toStationName}`,
+        color: ROUTE_COLORS[tr.routeId],
+        train: tr,
+      });
+      usedIds.add(`tr:${tr.tripId}`);
+      anchorStation = this.stations.find((s) => s.id === tr.toStationId) ?? null;
+    } else if (topStation) {
+      const st = topStation.st;
+      picks.push({
+        kind: 'station',
+        tag: '',
+        title: `${st.name} (${st.id})`,
+        sub: st.routes.map((r) => t(this.locale).routes[r]).join(' · '),
+        color: ROUTE_COLORS[st.routes[0] || 'BOGOR'],
+        station: st,
+      });
+      usedIds.add(`st:${st.id}`);
+    }
+
+    // Slot 2: Likely result based on keyword (active train heading to / arriving at matched station, or next station)
+    if (anchorStation) {
+      const approachingTrain = this.latestTrains.find(
+        (tr) =>
+          !usedIds.has(`tr:${tr.tripId}`) &&
+          (tr.toStationId === anchorStation!.id ||
+            tr.headsign.toLowerCase().includes(anchorStation!.name.toLowerCase()) ||
+            tr.fromStationId === anchorStation!.id),
+      );
+      if (approachingTrain) {
+        picks.push({
+          kind: 'train',
+          tag:
+            approachingTrain.toStationId === anchorStation.id
+              ? isId
+                ? 'Segera tiba'
+                : 'Arriving soon'
+              : isId
+                ? 'Menuju stasiun ini'
+                : 'Heading here',
+          title: `KA ${approachingTrain.trainNumber} → ${approachingTrain.headsign}`,
+          sub:
+            approachingTrain.motionState === 'AT_STATION'
+              ? `${isId ? 'Di stasiun' : 'At'} ${approachingTrain.fromStationName}`
+              : `${isId ? 'Menuju' : 'Next:'} ${approachingTrain.toStationName}`,
+          color: ROUTE_COLORS[approachingTrain.routeId],
+          train: approachingTrain,
+        });
+        usedIds.add(`tr:${approachingTrain.tripId}`);
+      } else if (!usedIds.has(`st:${anchorStation.id}`)) {
+        picks.push({
+          kind: 'station',
+          tag: isId ? 'Stasiun tujuan KA' : 'Next stop',
+          title: `${anchorStation.name} (${anchorStation.id})`,
+          sub: anchorStation.routes.map((r) => t(this.locale).routes[r]).join(' · '),
+          color: ROUTE_COLORS[anchorStation.routes[0] || 'BOGOR'],
+          station: anchorStation,
+        });
+        usedIds.add(`st:${anchorStation.id}`);
+      }
+    }
+
+    // Slot 3: Related station (same line hub / nearby matched station)
+    let relatedStation: StationInfo | null = null;
+    if (anchorStation) {
+      const anchorRoutes = new Set(anchorStation.routes);
+      // Prefer a second keyword match if available, otherwise a major connected hub on the same line
+      relatedStation =
+        rankedStations.find((x) => !usedIds.has(`st:${x.st.id}`))?.st ??
+        this.stations
+          .filter((s) => !usedIds.has(`st:${s.id}`) && s.routes.some((r) => anchorRoutes.has(r)))
+          .sort((a, b) => Number(b.hasBoard) - Number(a.hasBoard) || b.calls - a.calls)[0] ??
+        null;
+    } else if (rankedStations.length > 0) {
+      relatedStation = rankedStations.find((x) => !usedIds.has(`st:${x.st.id}`))?.st ?? null;
+    }
+
+    if (relatedStation && picks.length < 3) {
+      picks.push({
+        kind: 'station',
+        tag: isId ? 'Stasiun terkait' : 'Related station',
+        title: `${relatedStation.name} (${relatedStation.id})`,
+        sub: relatedStation.routes.map((r) => t(this.locale).routes[r]).join(' · '),
+        color: ROUTE_COLORS[relatedStation.routes[0] || 'BOGOR'],
+        station: relatedStation,
+      });
+      usedIds.add(`st:${relatedStation.id}`);
+    }
+
+    // Backfill up to 3 suggestions if slot 2 had no approaching train
+    if (picks.length < 3) {
+      for (const cand of rankedStations) {
+        if (picks.length >= 3) break;
+        if (usedIds.has(`st:${cand.st.id}`)) continue;
+        picks.push({
+          kind: 'station',
+          tag: isId ? 'Stasiun terkait' : 'Related station',
+          title: `${cand.st.name} (${cand.st.id})`,
+          sub: cand.st.routes.map((r) => t(this.locale).routes[r]).join(' · '),
+          color: ROUTE_COLORS[cand.st.routes[0] || 'BOGOR'],
+          station: cand.st,
+        });
+        usedIds.add(`st:${cand.st.id}`);
+      }
+    }
+
+    el.innerHTML = '';
+    if (picks.length === 0) {
+      el.classList.add('hidden');
+      return;
+    }
+
+    for (let idx = 0; idx < Math.min(3, picks.length); idx++) {
+      const item = picks[idx];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'search-result-item';
+      btn.setAttribute('role', 'option');
+      btn.style.setProperty('--accent', item.color);
+
+      const rowMain = document.createElement('div');
+      rowMain.className = 'search-result-row';
+
+      const iconBadge = createSquircleIcon(item.kind === 'train' ? 'train' : 'station', item.color, 'md');
+      const textCol = document.createElement('div');
+      textCol.className = 'search-result-text';
+
+      const ttl = document.createElement('span');
+      ttl.className = 'search-result-title';
+      ttl.textContent = item.title;
+
+      const sub = document.createElement('span');
+      sub.className = 'search-result-sub';
+      sub.textContent = item.sub;
+
+      textCol.append(ttl, sub);
+      rowMain.append(iconBadge, textCol);
+
+      if (item.tag) {
+        const tag = document.createElement('span');
+        tag.className = 'search-result-tag';
+        tag.textContent = item.tag;
+        rowMain.append(tag);
+      } else if (idx === 0) {
+        const chev = createTransitIcon('chevronRight', undefined, 16);
+        chev.classList.add('search-result-chevron');
+        rowMain.append(chev);
+      }
+
+      btn.append(rowMain);
+      btn.addEventListener('click', () => {
+        el.classList.add('hidden');
+        this.sheetExpanded = false;
+        this.sidebarEl.classList.remove('is-expanded');
+        if (item.kind === 'station' && item.station) {
+          if (this.searchInputEl) this.searchInputEl.value = item.station.name;
+          this.callbacks.onSelectStation(item.station, true);
+        } else if (item.kind === 'train' && item.train) {
+          if (this.searchInputEl) this.searchInputEl.value = item.train.trainNumber;
+          this.callbacks.onSelectTrain(item.train);
+        }
+      });
+      el.append(btn);
+    }
+
+    el.classList.remove('hidden');
+  }
+
+  private renderRecentHistoryDropdown(el: HTMLElement): void {
+    if (this.recentHistory.length === 0) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
+    }
+    el.innerHTML = '';
+    const head = document.createElement('div');
+    head.className = 'search-history-head';
+    head.textContent = this.locale === 'id' ? 'Terakhir dilihat' : 'Recently viewed';
+    el.append(head);
+
+    for (const item of this.recentHistory.slice(0, MAX_RECENT_HISTORY)) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'search-result-item';
+      btn.setAttribute('role', 'option');
+      btn.style.setProperty('--accent', item.color);
+
+      const rowMain = document.createElement('div');
+      rowMain.className = 'search-result-row';
+      const iconKind = item.kind === 'station' ? 'station' : item.kind === 'train' ? 'train' : 'track';
+      const iconBadge = createSquircleIcon(iconKind, item.color, 'md');
+
+      const textCol = document.createElement('div');
+      textCol.className = 'search-result-text';
+      const ttl = document.createElement('span');
+      ttl.className = 'search-result-title';
+      ttl.textContent = item.title;
+      const sub = document.createElement('span');
+      sub.className = 'search-result-sub';
+      sub.textContent = item.sub;
+      textCol.append(ttl, sub);
+
+      const chev = createTransitIcon('chevronRight', undefined, 16);
+      chev.classList.add('search-result-chevron');
+      rowMain.append(iconBadge, textCol, chev);
+      btn.append(rowMain);
+
+      btn.addEventListener('click', () => {
+        el.classList.add('hidden');
+        this.setSheetExpanded(false);
+        if (item.kind === 'station') {
+          const st = this.stations.find((s) => s.id === item.stationId);
+          if (st) this.callbacks.onSelectStation(st, true);
+        } else if (item.kind === 'train') {
+          this.callbacks.onSelectDepartureTrip(item.tripId, item.routeId);
+        } else if (item.kind === 'route') {
+          this.callbacks.onRouteFilterChange(item.routeId);
+        } else if (item.kind === 'lane') {
+          this.callbacks.onSelectBoardLaneById(item.boardCode, item.laneId);
+        }
+      });
+      el.append(btn);
+    }
+
+    el.classList.remove('hidden');
+  }
+
+  private renderStationList(query: string): void {
+    if (!this.stationListEl) return;
+    const q = query.trim().toLowerCase();
+    const filtered = q
+      ? this.stations.filter((s) => s.name.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)).slice(0, 10)
+      : this.stations.filter((s) => s.hasBoard).sort((a, b) => b.calls - a.calls);
+
+    this.stationListEl.innerHTML = '';
+
+    if (q && this.latestTrains.length > 0) {
+      const matchingTrains = this.latestTrains
+        .filter((tr) => tr.trainNumber.toLowerCase().includes(q) || tr.headsign.toLowerCase().includes(q))
+        .slice(0, 6);
+      for (const tr of matchingTrains) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'station-row';
+        const left = document.createElement('div');
+        left.className = 'station-row-left';
+        const name = document.createElement('span');
+        name.className = 'station-row-name';
+        name.textContent = `KA ${tr.trainNumber} · ${tr.headsign}`;
+        left.append(createSquircleIcon('train', ROUTE_COLORS[tr.routeId], 'sm'), name);
+
+        const meta = document.createElement('span');
+        meta.className = 'station-row-meta';
+        meta.textContent = tr.toStationId;
+        row.append(left, meta);
+        row.addEventListener('click', () => {
+          this.sheetExpanded = false;
+          this.sidebarEl.classList.remove('is-expanded');
+          this.callbacks.onSelectTrain(tr);
+        });
+        this.stationListEl.append(row);
+      }
+    }
+
+    for (const st of filtered) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'station-row';
+      const left = document.createElement('div');
+      const name = document.createElement('span');
+      name.className = 'station-row-name';
+      name.textContent = st.name;
+      const dots = document.createElement('span');
+      dots.className = 'station-row-dots';
+      for (const r of st.routes) {
+        const d = document.createElement('span');
+        d.className = 'route-dot';
+        d.style.background = ROUTE_COLORS[r];
+        dots.append(d);
+      }
+      left.className = 'station-row-left';
+      left.append(createSquircleIcon('station', ROUTE_COLORS[st.routes[0] || 'BOGOR'], 'sm'), name, dots);
+
+      const meta = document.createElement('span');
+      meta.className = 'station-row-meta';
+      meta.textContent = st.id;
+      row.append(left, meta);
+      row.addEventListener('click', () => {
+        this.sheetExpanded = false;
+        this.sidebarEl.classList.remove('is-expanded');
+        this.callbacks.onSelectStation(st);
+      });
+      this.stationListEl.append(row);
+    }
+  }
+
+  private syncRouteFilterUI(): void {
+    this.routePillsEl.querySelectorAll<HTMLButtonElement>('.route-pill').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.route === this.routeFilter);
+    });
+    this.sidebarEl.querySelectorAll<HTMLButtonElement>('.route-card').forEach((card) => {
+      card.classList.toggle('is-selected', card.dataset.route === this.routeFilter);
+    });
+  }
+}
