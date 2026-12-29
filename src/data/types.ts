@@ -1,6 +1,15 @@
 export type Locale = 'id' | 'en';
 
-export type RouteId = 'BOGOR' | 'CIKARANG' | 'RANGKASBITUNG' | 'TANGERANG' | 'TANJUNGPRIUK' | 'MRT_NS';
+export type RouteId =
+  | 'BOGOR'
+  | 'CIKARANG'
+  | 'RANGKASBITUNG'
+  | 'TANGERANG'
+  | 'TANJUNGPRIUK'
+  | 'MRT_NS'
+  | 'LRT_CB'
+  | 'LRT_BK'
+  | 'LRT_JKT';
 
 export const ROUTE_ORDER: readonly RouteId[] = [
   'BOGOR',
@@ -9,6 +18,9 @@ export const ROUTE_ORDER: readonly RouteId[] = [
   'TANGERANG',
   'TANJUNGPRIUK',
   'MRT_NS',
+  'LRT_CB',
+  'LRT_BK',
+  'LRT_JKT',
 ] as const;
 
 export const ROUTE_COLORS: Record<RouteId, string> = {
@@ -18,6 +30,9 @@ export const ROUTE_COLORS: Record<RouteId, string> = {
   TANGERANG: '#A85A00',
   TANJUNGPRIUK: '#B02E86',
   MRT_NS: '#18181B',
+  LRT_CB: '#0284C7',
+  LRT_BK: '#0D9488',
+  LRT_JKT: '#EA580C',
 };
 
 export const ROUTE_RGB: Record<RouteId, [number, number, number]> = {
@@ -27,6 +42,9 @@ export const ROUTE_RGB: Record<RouteId, [number, number, number]> = {
   TANGERANG: [0xa8 / 255, 0x5a / 255, 0x00 / 255],
   TANJUNGPRIUK: [0xb0 / 255, 0x2e / 255, 0x86 / 255],
   MRT_NS: [0x18 / 255, 0x18 / 255, 0x1b / 255],
+  LRT_CB: [0x02 / 255, 0x84 / 255, 0xc7 / 255],
+  LRT_BK: [0x0d / 255, 0x94 / 255, 0x88 / 255],
+  LRT_JKT: [0xea / 255, 0x58 / 255, 0x0c / 255],
 };
 
 export interface AssetMeta {

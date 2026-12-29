@@ -27,6 +27,9 @@ const ROUTE_INDEX: Record<RouteId, number> = {
   TANGERANG: 3,
   TANJUNGPRIUK: 4,
   MRT_NS: 5,
+  LRT_CB: 6,
+  LRT_BK: 7,
+  LRT_JKT: 8,
 };
 
 interface StationProjection {
@@ -584,6 +587,9 @@ export class ScheduleEngine {
       TANGERANG: 0,
       TANJUNGPRIUK: 0,
       MRT_NS: 0,
+      LRT_CB: 0,
+      LRT_BK: 0,
+      LRT_JKT: 0,
     };
     const activeStationRoutes: Record<string, boolean> = {};
     const trains: ActiveTrainMeta[] = [];
@@ -621,7 +627,13 @@ export class ScheduleEngine {
 
       const spine = this.getOrBuildTripSpine(trip);
       const carCount =
-        trip.r === 'MRT_NS' ? 6 : trip.r === 'TANJUNGPRIUK' ? 8 : trip.r === 'TANGERANG' ? 8 : 10;
+        trip.r === 'LRT_JKT'
+          ? 2
+          : trip.r === 'MRT_NS' || trip.r === 'LRT_CB' || trip.r === 'LRT_BK'
+            ? 6
+            : trip.r === 'TANJUNGPRIUK' || trip.r === 'TANGERANG'
+              ? 8
+              : 10;
       const routeIdx = ROUTE_INDEX[trip.r];
 
       let centerM = spine.stopCumM[0];

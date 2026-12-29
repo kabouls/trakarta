@@ -30,7 +30,11 @@ import {
 import { NotificationCenter } from './notifications.js';
 import { renderCrowdBadge, renderCrowdPrompt } from './crowd-widget.js';
 
-const TRANSIT_STATION_IDS = new Set(['MRI', 'THB', 'DU', 'JAKK', 'KPB', 'JNG', 'MRT_DKA']);
+const TRANSIT_STATION_IDS = new Set([
+  'MRI', 'THB', 'DU', 'JAKK', 'KPB', 'JNG',
+  'MRT_DKA',
+  'LRT_DKA', 'LRT_CWG', 'LRT_CKK', 'LRJ_MRI',
+]);
 
 export type SidebarTab = 'overview' | 'journey' | 'sources';
 
@@ -371,16 +375,20 @@ export class TrakartaShell {
     delete this.calloutEl.dataset.routeId;
     delete this.calloutEl.dataset.laneKey;
     this.calloutEl.dataset.trainId = train.tripId;
-    const trainDisplayTitle =
-      train.routeId === 'MRT_NS'
-        ? `${train.trainNumber} · ${train.headsign}`
-        : `KA ${train.trainNumber} · ${train.headsign}`;
+    const isNonKrl =
+      train.routeId === 'MRT_NS' ||
+      train.routeId === 'LRT_CB' ||
+      train.routeId === 'LRT_BK' ||
+      train.routeId === 'LRT_JKT';
+    const trainDisplayTitle = isNonKrl
+      ? `${train.trainNumber} · ${train.headsign}`
+      : `KA ${train.trainNumber} · ${train.headsign}`;
     this.recordRecentHistory({
       kind: 'train',
       key: `tr:${train.tripId}`,
       tripId: train.tripId,
       routeId: train.routeId,
-      title: train.routeId === 'MRT_NS' ? `${train.trainNumber} → ${train.headsign}` : `KA ${train.trainNumber} → ${train.headsign}`,
+      title: isNonKrl ? `${train.trainNumber} → ${train.headsign}` : `KA ${train.trainNumber} → ${train.headsign}`,
       sub: str.routes[train.routeId],
       color,
     });
@@ -1504,6 +1512,9 @@ export class TrakartaShell {
       TANGERANG: 'TNG',
       TANJUNGPRIUK: 'TJP',
       MRT_NS: 'MRT',
+      LRT_CB: 'CB',
+      LRT_BK: 'BK',
+      LRT_JKT: 'LRTJ',
     };
 
     for (const r of ROUTE_ORDER) {

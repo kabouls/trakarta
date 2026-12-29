@@ -13,6 +13,9 @@ const ROUTE_SHORT_LABELS: Record<RouteId, string> = {
   TANGERANG: 'TNG',
   TANJUNGPRIUK: 'TJP',
   MRT_NS: 'MRT',
+  LRT_CB: 'CB',
+  LRT_BK: 'BK',
+  LRT_JKT: 'LRTJ',
 };
 
 export interface NotificationFeedCallbacks {

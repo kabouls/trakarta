@@ -45,7 +45,11 @@ function buildBasemapStyle(): string {
 }
 
 /** Canonical Jabodetabek transit/interchange stations */
-export const TRANSIT_STATION_IDS = new Set(['MRI', 'THB', 'DU', 'JAKK', 'KPB', 'JNG', 'MRT_DKA']);
+export const TRANSIT_STATION_IDS = new Set([
+  'MRI', 'THB', 'DU', 'JAKK', 'KPB', 'JNG',
+  'MRT_DKA',
+  'LRT_DKA', 'LRT_CWG', 'LRT_CKK', 'LRJ_MRI',
+]);
 
 function stationsToGeoJson(stations: StationsAsset): GeoJSON.FeatureCollection<GeoJSON.Point> {
   return {

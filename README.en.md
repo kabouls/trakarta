@@ -2,7 +2,7 @@
 
 # Trakarta
 
-**Interactive Map & Schedule Simulation for Jabodetabek KRL Commuter Line**
+**Interactive Rail Transit Map & Schedule Simulation for Jabodetabek (KRL Commuter Line, MRT Jakarta & LRT)**
 
 [![Live Demo](https://img.shields.io/badge/Open_App-trakarta.pages.dev-1C6FD4?style=for-the-badge)](https://trakarta.pages.dev)
 [![Android APK](https://img.shields.io/badge/Download_APK-Android_8%2B-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/kabouls/trakarta/releases/latest/download/Trakarta-v1.0.0-android.apk)
@@ -23,9 +23,9 @@
 ---
 
 > [!IMPORTANT]
-> **Not Live / GPS Tracking — Not an Official KAI Commuter App**
+> **Not Live / GPS Tracking — Not an Official Operator App**
 >
-> Trakarta is an independent transit project. Train positions shown on the map are **schedule-based simulations estimated from a public weekday GTFS reference snapshot**, **not** live GPS tracking. Deep-zoom tracks and station boards are **schematic / candidate geometry**, not official KAI Commuter or DJKA operational CAD.
+> Trakarta is an independent transit project for Greater Jakarta's rail network (KRL Commuter Line, MRT Jakarta, and LRT expansion). Train positions shown on the map are **schedule & headway-based simulations estimated from public reference data** (DJKA GAPEKA 2026 & operator headways), **not** live GPS tracking. Deep-zoom tracks and station boards are **schematic / candidate geometry**, not official KAI Commuter, MRT Jakarta, KAI, or DJKA operational CAD.
 
 ---
 
@@ -48,23 +48,26 @@
 
 ## Key Features
 
-- **Vector Basemap + Custom WebGL Layer (30–60 FPS)** — Renders all 5 Jabodetabek KRL lines and hundreds of simulated trains smoothly on the GPU, tuned for low-end and mid-range mobile devices.
-- **Deep-Zoom Schematic View** — Directional A/B track pairs, junctions, schematic station track boards for major interchanges (Manggarai, Tanah Abang, Duri, Jakarta Kota, Kampung Bandan, Jatinegara), and multi-car train visuals.
-- **Station, Lane & Vertical Route Details** — Schematic track boards with approaching-train illustrations, reference-schedule ETAs, motion state indicators, and curated station fun facts.
+- **Vector Basemap + Custom WebGL Layer (30–60 FPS)** — Renders Jabodetabek's rail network (5 KRL Commuter Line corridors, MRT Jakarta North–South Line elevated & underground, plus LRT expansion) and hundreds of simulated trains smoothly on the GPU, tuned for low-end and mid-range mobile devices.
+- **Deep-Zoom Schematic View & Distinct Rolling Stock** — Directional A/B track pairs, MRT underground tunnel styling (Senayan–Bundaran HI), schematic station track boards for major interchanges (Manggarai, Tanah Abang, Duri, Jakarta Kota, Kampung Bandan, Jatinegara), multi-car KRL trains, and aerodynamic black/metallic-silver 6-car MRT Ratangga visuals.
+- **Continuous Terminus Turnarounds** — Trains arriving at terminal stations stay visibly parked at the platform until their next scheduled departure and seamlessly transition to their outbound route/destination without vanishing.
+- **Station, Lane, Vertical Route & Live Status/Crowd Details** — Schematic track boards with approaching-train illustrations, reference-schedule ETAs, service disruption notifications, anonymous community crowd reports, and curated station fun facts.
 - **Time Simulation Controls** — Follows current WIB time by default, with play/pause, speed controls (up to 20×), and time scrubbing.
 - **Bilingual (ID & EN) & No Login Required** — Free, ad-free, public browsing without an account, and no GPS permission required.
 
 ---
 
-## 5 Jabodetabek KRL Lines
+## Jabodetabek Rail Network
 
-| Line | Code | Identity Color |
+| Mode & Line | Code | Identity Color |
 | --- | :---: | --- |
-| **Commuter Line Bogor** (incl. Nambo branch) | `BGR` | `#D7263D` Red |
-| **Commuter Line Cikarang** (Full & Half Racket) | `CKR` | `#1C6FD4` Blue |
-| **Commuter Line Rangkasbitung** | `RKB` | `#178A4B` Green |
-| **Commuter Line Tangerang** | `TNG` | `#A85A00` Brown / Amber |
-| **Commuter Line Tanjung Priok** | `TJP` | `#B02E86` Magenta |
+| **KRL Commuter Line Bogor** (incl. Nambo branch) | `BGR` | `#D7263D` Red |
+| **KRL Commuter Line Cikarang** (Full & Half Racket) | `CKR` | `#1C6FD4` Blue |
+| **KRL Commuter Line Rangkasbitung** | `RKB` | `#178A4B` Green |
+| **KRL Commuter Line Tangerang** | `TNG` | `#A85A00` Brown / Amber |
+| **KRL Commuter Line Tanjung Priok** | `TJP` | `#B02E86` Magenta |
+| **MRT Jakarta** (North–South Line: Lebak Bulus ↔ Bundaran HI · Elevated & Underground) | `MRT` | `#18181B` Obsidian / Metallic Silver |
+| **LRT Jabodebek & LRT Jakarta** *(Cibubur, Bekasi, South Line)* | `CB` / `BK` / `LRTJ` | `#0284C7` / `#0D9488` / `#EA580C` |
 
 ---
 
@@ -72,12 +75,13 @@
 
 | Layer | Source | Status |
 | --- | --- | --- |
-| **Train Schedules** | [DJKA Kemenhub — Official GAPEKA 2026 Decree (KP-DJKA 116/2026, Annex II)](https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf) — effective 1 Dec 2026 (1,159 Jabodetabek KRL trips) | `SCHEDULE SIMULATION` · Not live GPS |
+| **KRL Schedules** | [DJKA Kemenhub — Official GAPEKA 2026 Decree (KP-DJKA 116/2026, Annex II)](https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf) — effective 1 Dec 2026 (1,159 Jabodetabek KRL trips) | `SCHEDULE SIMULATION` · Not live GPS |
+| **MRT & LRT Schedules** | [PT MRT Jakarta](https://jakartamrt.co.id/id/peta-jalur-dan-jadwal) & public operator headway references | `HEADWAY ESTIMATE` · Not live GPS |
 | **Track & Station Geometry** | [OpenStreetMap](https://www.openstreetmap.org/) | `CANDIDATE / SCHEMATIC` · Not official geometry |
 | **Station Track Boards** | Trakarta internal schematic layouts | `SCHEMATIC` · Visual reference only |
 | **Vector Basemap** | [OpenFreeMap](https://openfreemap.org/) (*Positron*) | Open vector map tiles |
 
-For official timetables and live train positions, please refer to [KAI Commuter (`commuterline.id`)](https://commuterline.id/) or the official **C-Access** / **Access by KAI** apps.
+For official timetables and live train positions, please refer to [KAI Commuter (`commuterline.id`)](https://commuterline.id/), [PT MRT Jakarta (`jakartamrt.co.id`)](https://jakartamrt.co.id/), or the official **C-Access** / **Access by KAI** / **MyMRTJ** apps.
 
 ---
 
@@ -122,5 +126,5 @@ npm run build
 ---
 
 <div align="center">
-  Built for Jabodetabek KRL commuters · <a href="https://trakarta.pages.dev">trakarta.pages.dev</a>
+  Built for Greater Jakarta rail commuters (KRL, MRT & LRT) · <a href="https://trakarta.pages.dev">trakarta.pages.dev</a>
 </div>

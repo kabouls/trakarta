@@ -274,7 +274,53 @@ const CURATED_STATION_FACTS: Record<string, LocalizedFact[]> = {
       en: 'Directly linked via underground concourse to the Bundaran HI TransJakarta shelter.',
     },
   ],
+  LRT_CWG: [
+    {
+      id: 'Simpul transit utama LRT Jabodebek tempat berpindah antara Lintas Cibubur dan Lintas Bekasi.',
+      en: 'Central LRT Jabodebek transfer hub connecting the Cibubur and Bekasi lines.',
+    },
+  ],
+  LRT_HLM: [
+    {
+      id: 'Terintegrasi langsung dengan Stasiun Kereta Cepat Whoosh Jakarta–Bandung.',
+      en: 'Directly integrated with Halim Station for the Whoosh Jakarta–Bandung high-speed rail.',
+    },
+  ],
+  LRJ_VLD: [
+    {
+      id: 'Berada tepat di samping Jakarta International Velodrome dan menjadi simpul Fase 1A–1B.',
+      en: 'Located right beside Jakarta International Velodrome, linking Phase 1A and Phase 1B.',
+    },
+  ],
 };
+
+/** General LRT Jabodebek facts. */
+const GENERAL_LRT_JB_FACTS: LocalizedFact[] = [
+  {
+    id: 'LRT Jabodebek beroperasi otomatis tanpa masinis (GoA3) dan diresmikan pada 28 Agustus 2023.',
+    en: 'LRT Jabodebek runs fully driverless (GoA3) and officially opened on August 28, 2023.',
+  },
+  {
+    id: 'Rangkaian LRT Jabodebek dibuat PT INKA dengan 6 kereta ringan bertenaga rel ketiga 750 V DC.',
+    en: 'LRT Jabodebek 6-car trainsets are built by PT INKA and powered by 750 V DC third rail.',
+  },
+  {
+    id: 'Koridor Dukuh Atas–Cawang dilayani bersama oleh Lintas Cibubur dan Bekasi dengan headway rapat.',
+    en: 'The shared Dukuh Atas–Cawang trunk is served by both Cibubur and Bekasi lines.',
+  },
+];
+
+/** General LRT Jakarta facts. */
+const GENERAL_LRT_JKT_FACTS: LocalizedFact[] = [
+  {
+    id: 'LRT Jakarta memakai rangkaian 2 kereta Hyundai Rotem yang ringan, senyap, dan berkecepatan 80 km/jam.',
+    en: 'LRT Jakarta operates sleek 2-car Hyundai Rotem LRVs cruising up to 80 km/h.',
+  },
+  {
+    id: 'Fase 1B memperpanjang jalur layang LRT Jakarta dari Velodrome langsung menuju hub Manggarai.',
+    en: 'Phase 1B extends LRT Jakarta’s elevated viaduct from Velodrome directly to Manggarai hub.',
+  },
+];
 
 /** General MRT Jakarta facts for stations without a bespoke set. */
 const GENERAL_MRT_FACTS: LocalizedFact[] = [
@@ -338,7 +384,16 @@ const GENERAL_KRL_FACTS: LocalizedFact[] = [
  */
 export function pickStationFact(station: StationInfo, locale: Locale, openCount: number): string {
   const isMrt = station.routes.includes('MRT_NS');
-  const pool = CURATED_STATION_FACTS[station.id] ?? (isMrt ? GENERAL_MRT_FACTS : GENERAL_KRL_FACTS);
+  const isLrtJb = station.routes.includes('LRT_CB') || station.routes.includes('LRT_BK');
+  const isLrtJkt = station.routes.includes('LRT_JKT');
+  const fallbackPool = isMrt
+    ? GENERAL_MRT_FACTS
+    : isLrtJkt
+      ? GENERAL_LRT_JKT_FACTS
+      : isLrtJb
+        ? GENERAL_LRT_JB_FACTS
+        : GENERAL_KRL_FACTS;
+  const pool = CURATED_STATION_FACTS[station.id] ?? fallbackPool;
   // Offset general pool slightly per station ID so different regular stations don't all start on the exact same fact
   let idOffset = 0;
   if (!CURATED_STATION_FACTS[station.id]) {

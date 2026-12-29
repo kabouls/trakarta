@@ -1,7 +1,7 @@
 {
-  "name": "Trakarta — KRL Jabodetabek",
+  "name": "Trakarta — KRL, MRT & LRT Jabodetabek",
   "short_name": "Trakarta",
-  "description": "Peta dan jadwal referensi KRL Jabodetabek (simulasi jadwal, bukan live GPS).",
+  "description": "Peta dan jadwal referensi KRL, MRT Jakarta & LRT Jabodetabek (simulasi jadwal, bukan live GPS).",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f8fafc",

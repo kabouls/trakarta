@@ -2187,16 +2187,18 @@ select:focus-visible {
     backdrop-filter: blur(14px);
   }
 
-  /* Directly below search bar: fit ALL 6 route pills cleanly using short codes on narrow screens */
+  /* Directly below search bar: clean horizontal scrollable route pills on narrow screens */
   .route-pills {
     top: calc(max(10px, env(safe-area-inset-top)) + 52px);
     left: 12px;
     right: 12px;
     transform: none;
     max-width: none;
-    justify-content: space-between;
-    gap: 2px;
-    padding: 4px 5px;
+    justify-content: flex-start;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 3px;
+    padding: 4px 6px;
   }
   .route-pill {
     padding: 7px 7px;

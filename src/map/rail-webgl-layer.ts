@@ -205,10 +205,13 @@ void main() {
   float halfWid = v_params.y;
   float phasePx = v_params.z;
   float rawMode = v_params.w;
-  float isMrt = step(150.0, rawMode);
-  float remMode = rawMode - isMrt * 200.0;
+  float isLrt = step(350.0, rawMode);
+  float afterLrt = rawMode - isLrt * 400.0;
+  float isMrt = step(150.0, afterLrt);
+  float remMode = afterLrt - isMrt * 200.0;
   float isSelected = step(50.0, remMode);
   float mode = remMode - isSelected * 100.0;
+  float isTapered = max(isMrt, isLrt);
   // Unified focus style: selected train stays 100% full color; everything else recedes to 38% opacity
   float focusAlpha = (u_hasFocus > 0.5 && isSelected < 0.5) ? 0.38 : 1.0;
 
@@ -220,18 +223,19 @@ void main() {
   if (mode < 0.5) {
     // Smoothly morphed overview circular dot (when 1:1 physical length <= 2 * halfWid)
     d = length(v_uv) - halfWid;
-    outlineW = isMrt > 0.5 ? 2.0 : 1.7;
+    outlineW = isTapered > 0.5 ? 2.0 : 1.7;
     chevX = v_uv.x;
   } else if (mode < 1.5) {
     // Non-deep zoom: 1:1 physical-length singular smooth curved capsule
     float halfL = max(halfWid, totalLen * 0.5);
     float localX = v_uv.x - totalLen * 0.5;
-    if (isMrt > 0.5) {
-      // Aerodynamic tapered bullet-nose profile for MRT (not flat nose!)
-      float noseLen = min(totalLen * 0.24, halfWid * 2.5);
+    if (isTapered > 0.5) {
+      // Aerodynamic tapered nose profile for MRT (sharper) & LRT (sleek light-rail cab)
+      float noseLen = min(totalLen * 0.24, halfWid * (isMrt > 0.5 ? 2.5 : 2.0));
       float distFromTip = min(v_uv.x, totalLen - v_uv.x);
       float tNose = clamp(distFromTip / max(1.0, noseLen), 0.0, 1.0);
-      float effHalfW = halfWid * (0.28 + 0.72 * sqrt(tNose));
+      float minFrac = isMrt > 0.5 ? 0.28 : 0.40;
+      float effHalfW = halfWid * (minFrac + (1.0 - minFrac) * sqrt(tNose));
       float tipR = max(1.1, effHalfW * 0.65);
       d = sdRoundedBox(vec2(localX, v_uv.y), vec2(halfL, effHalfW), tipR);
       noseMask = (1.0 - smoothstep(0.18, 0.78, tNose)) * step(totalLen * 0.5, v_uv.x);
@@ -249,14 +253,15 @@ void main() {
     float idx = clamp(floor(v_uv.x / pitch), 0.0, nCars - 1.0);
     float carCenter = idx * pitch + carLen * 0.5;
     float localX = v_uv.x - carCenter;
-    if (isMrt > 0.5) {
-      // Aerodynamic tapered nose on head (idx == nCars - 1) and tail (idx == 0) MRT cars
+    if (isTapered > 0.5) {
+      // Aerodynamic tapered nose on head (idx == nCars - 1) and tail (idx == 0) MRT/LRT cars
       float isHead = step(nCars - 1.5, idx);
       float isTail = step(idx, 0.5);
       float outerCoord = isHead > 0.5 ? (carLen * 0.5 - localX) : (isTail > 0.5 ? (carLen * 0.5 + localX) : carLen);
-      float noseLen = min(carLen * 0.42, halfWid * 2.4);
+      float noseLen = min(carLen * 0.42, halfWid * (isMrt > 0.5 ? 2.4 : 1.9));
       float tNose = clamp(outerCoord / max(1.0, noseLen), 0.0, 1.0);
-      float effHalfW = (isHead + isTail) > 0.5 ? halfWid * (0.30 + 0.70 * sqrt(tNose)) : halfWid;
+      float minFrac = isMrt > 0.5 ? 0.30 : 0.42;
+      float effHalfW = (isHead + isTail) > 0.5 ? halfWid * (minFrac + (1.0 - minFrac) * sqrt(tNose)) : halfWid;
       float radius = min(effHalfW * 0.46, carLen * 0.28);
       d = sdRoundedBox(vec2(localX, v_uv.y), vec2(carLen * 0.5, effHalfW), radius);
       noseMask = isHead * (1.0 - smoothstep(0.15, 0.72, tNose));
@@ -316,6 +321,30 @@ void main() {
       float insideArm = step(abs(v_uv.y), arm * 0.85);
       float chevMask = (1.0 - smoothstep(strokeHalf - 0.5, strokeHalf + 0.6, chevronDist)) * insideArm * (1.0 - noseMask);
       col = mix(col, vec3(0.95, 0.97, 1.0), chevMask * 0.34);
+    }
+  } else if (isLrt > 0.5) {
+    // Sleek modern LRT livery: crisp silver-white roof ridge + vibrant route-colored body + dark cab visor
+    if (d > -outlineW) {
+      float rimT = clamp((d + outlineW) / 0.9, 0.0, 1.0);
+      col = mix(v_color, vec3(0.96, 0.98, 1.0), rimT);
+    } else if (mode < 0.5) {
+      float rNorm = clamp(length(v_uv) / max(1.0, halfWid), 0.0, 1.0);
+      col = mix(v_color, vec3(0.96, 0.98, 1.0), (1.0 - smoothstep(0.0, 0.55, rNorm)) * 0.38);
+    } else {
+      float latNorm = clamp(abs(v_uv.y) / max(1.0, halfWid), 0.0, 1.0);
+      float roofStripe = 1.0 - smoothstep(0.28, 0.62, latNorm);
+      col = mix(v_color, vec3(0.92, 0.95, 0.98), roofStripe * 0.55);
+      col = mix(col, vec3(0.07, 0.09, 0.13), noseMask * 0.78);
+      float bodyW = max(3.5, halfWid * 2.0);
+      float spacing = bodyW * 0.7241;
+      float arm = bodyW * 0.52;
+      float strokeHalf = max(0.55, bodyW * 0.24) * 0.5;
+      float shiftedX = chevX - phasePx;
+      float cellX = mod(shiftedX + spacing * 0.5, spacing) - spacing * 0.5;
+      float chevronDist = abs(cellX + abs(v_uv.y) * 0.75);
+      float insideArm = step(abs(v_uv.y), arm * 0.85);
+      float chevMask = (1.0 - smoothstep(strokeHalf - 0.5, strokeHalf + 0.6, chevronDist)) * insideArm * (1.0 - noseMask);
+      col = mix(col, vec3(1.0), chevMask * 0.32);
     }
   } else if (d > -outlineW) {
     float rimT = clamp((d + outlineW) / 0.9, 0.0, 1.0);
@@ -1257,7 +1286,9 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
       // - Circle when 1:1 length is small (<= 2.5 * halfWid) so it never looks like a tiny stubby pill
       // - Singular full-shape curved capsule when longer, including early deep zoom (until each car is >= 2.4 * halfWid long)
       // - Individual car separation ONLY in close deep zoom when each car is clearly elongated (never thin slices!)
-      const physLenM = carCount * 20.0 + (carCount - 1) * 1.2;
+      const isLrtRoute = routeId === 'LRT_CB' || routeId === 'LRT_BK' || routeId === 'LRT_JKT';
+      const carLenM = isLrtRoute ? 14.5 : 20.0;
+      const physLenM = carCount * carLenM + (carCount - 1) * 1.1;
       const physLenPx = physLenM / Math.max(0.05, mpp);
       let halfWidPx: number;
       if (deep) {
@@ -1267,9 +1298,9 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
         halfWidPx = 6.8 - zt * 1.3;
       }
 
-      // Selected train gets +100 (full color + breathing pulse); MRT gets +200 (black/metallic + tapered nose)
-      const mrtOffset = routeId === 'MRT_NS' ? 200.0 : 0.0;
-      const modeSelOffset = (isSelected ? 100.0 : isFocusedTrain ? 100.0 : 0.0) + mrtOffset;
+      // Selected train gets +100; MRT gets +200 (black/metallic tapered); LRT gets +400 (light-rail livery)
+      const styleOffset = routeId === 'MRT_NS' ? 200.0 : isLrtRoute ? 400.0 : 0.0;
+      const modeSelOffset = (isSelected ? 100.0 : isFocusedTrain ? 100.0 : 0.0) + styleOffset;
 
       if (!deep && physLenPx <= halfWidPx * 2.5) {
         // Transition to circle earlier whenever 1:1 physical length would be too small
