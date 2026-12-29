@@ -2180,6 +2180,19 @@ select:focus-visible {
   font-weight: 700;
   letter-spacing: 0.01em;
 }
+.mode-pill-chevron-hit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 11px 7px 7px;
+  margin: -7px -11px -7px -2px;
+  border-radius: 0 999px 999px 0;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+.mode-pill-chevron-hit:hover {
+  background: rgba(15, 23, 42, 0.08);
+}
 .mode-chevron-svg {
   width: 12px;
   height: 12px;

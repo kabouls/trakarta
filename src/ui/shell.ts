@@ -1848,50 +1848,58 @@ export class TrakartaShell {
 
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `route-pill mode-pill${active ? ' is-active' : ''}${isOpen ? ' is-open' : ''}`;
+      btn.className = `route-pill mode-pill${active ? ' is-active' : ''}${isOpen ? ' is-open' : ''}${hasDropdown ? ' has-chevron' : ''}`;
       btn.dataset.mode = mode;
       btn.title = MODE_TITLES[mode];
       btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      if (hasDropdown) {
-        btn.setAttribute('aria-haspopup', 'dialog');
-        btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-      }
       btn.innerHTML = MODE_LOGO_SVGS[mode];
       const lbl = document.createElement('span');
       lbl.className = 'mode-pill-label';
       lbl.textContent = mode;
       btn.append(lbl);
+
       if (hasDropdown) {
-        btn.insertAdjacentHTML('beforeend', MODE_CHEVRON_SVG);
+        const chevHit = document.createElement('span');
+        chevHit.className = 'mode-pill-chevron-hit';
+        chevHit.setAttribute('role', 'button');
+        chevHit.setAttribute('tabindex', '0');
+        chevHit.setAttribute('aria-haspopup', 'dialog');
+        chevHit.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        chevHit.setAttribute(
+          'aria-label',
+          isId ? `Pilih lintas ${mode}` : `Select ${mode} lines`,
+        );
+        chevHit.innerHTML = MODE_CHEVRON_SVG;
+
+        const toggleDropdown = (ev: Event) => {
+          ev.stopPropagation();
+          ev.preventDefault();
+          if (this.openModePopover === mode) {
+            this.closeModePopover();
+          } else {
+            this.openModePopover = mode;
+            this.modePopoverEl.classList.remove('hidden');
+            this.renderModePopoverContent(mode);
+            this.positionModePopover(mode);
+            this.renderModePills();
+          }
+        };
+        chevHit.addEventListener('click', toggleDropdown);
+        chevHit.addEventListener('keydown', (ev) => {
+          if (ev.key === 'Enter' || ev.key === ' ') toggleDropdown(ev);
+        });
+        btn.append(chevHit);
       }
 
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        this.closeModePopover();
         if (mode === 'MRT') {
-          this.closeModePopover();
           this.callbacks.onToggleRouteEnabled('MRT_NS');
           return;
         }
-        // KRL or LRT: if completely off, turn all routes of this mode ON and open dropdown!
-        if (!active) {
-          this.openModePopover = mode;
-          this.callbacks.onSetModeAllRoutes(mode, true);
-          this.modePopoverEl.classList.remove('hidden');
-          this.renderModePopoverContent(mode);
-          this.positionModePopover(mode);
-          this.renderModePills();
-          return;
-        }
-        // Already active: toggle dropdown popover open/closed
-        if (this.openModePopover === mode) {
-          this.closeModePopover();
-        } else {
-          this.openModePopover = mode;
-          this.modePopoverEl.classList.remove('hidden');
-          this.renderModePopoverContent(mode);
-          this.positionModePopover(mode);
-          this.renderModePills();
-        }
+        // Tapping pill body (outside chevron) toggles the entire mode ON/OFF directly
+        this.callbacks.onSetModeAllRoutes(mode, !active);
       });
       this.routePillsEl.append(btn);
     }

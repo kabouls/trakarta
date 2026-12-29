@@ -238,11 +238,11 @@ void main() {
     // Far-zoom mode-coded train markers:
     //   KRL = Rounded Square, MRT = Sleek rounded bullet pointing in operating direction (+X), LRT = Circle
     if (isMrt > 0.5) {
-      float rRear = halfWid * 0.72;
-      float rNose = halfWid * 0.28;
-      float hLen = halfWid * 1.02;
+      float rRear = halfWid * 0.96;
+      float rNose = halfWid * 0.38;
+      float hLen = halfWid * 1.28;
       d = sdUnevenCapsule(vec2(v_uv.y, v_uv.x + hLen * 0.36), rRear, rNose, hLen);
-      outlineW = 1.85;
+      outlineW = 1.95;
     } else if (isLrt > 0.5) {
       d = length(v_uv) - halfWid;
       outlineW = 1.85;
@@ -1463,7 +1463,7 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
         // Far-zoom mode-coded marker: KRL = upright rounded square, MRT = directional triangle, LRT = circle
         const isMrtRoute = routeId === 'MRT_NS';
         const dotR = halfWidPx;
-        const padR = (isMrtRoute ? dotR * 1.45 : dotR) + aaPad;
+        const padR = (isMrtRoute ? dotR * 1.85 : dotR) + aaPad;
         const dx = isMrtRoute ? Math.cos(bearing) : 1;
         const dy = isMrtRoute ? Math.sin(bearing) : 0;
         const rx = -dy;
