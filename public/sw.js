@@ -1,4 +1,4 @@
-const CACHE_NAME = 'trakarta-v2-web-v1';
+const CACHE_NAME = 'trakarta-v2-web-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -29,21 +29,40 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // Only cache same-origin app & bundled offline data; let external map tiles pass through
   if (url.origin !== self.location.origin) return;
+  // Never cache live API responses in SW (handled in app localStorage)
+  if (url.pathname.startsWith('/api/')) return;
 
-  event.respondWith(
-    caches.match(req).then((cached) => {
-      const networkFetch = fetch(req)
-        .then((res) => {
+  const isHashedAsset = url.pathname.includes('/assets/');
+
+  if (isHashedAsset) {
+    // Immutable Vite hashed bundles: Cache-First
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((res) => {
           if (res.ok) {
             const copy = res.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
           }
           return res;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    }),
+        });
+      }),
+    );
+    return;
+  }
+
+  // HTML & data JSON (schedule.json, etc.): Network-First with Offline Cache Fallback
+  // Ensures APK & PWA receive live updates immediately when online, and work offline when disconnected.
+  event.respondWith(
+    fetch(req)
+      .then((res) => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+        }
+        return res;
+      })
+      .catch(() => caches.match(req)),
   );
 });

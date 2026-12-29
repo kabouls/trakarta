@@ -27,3 +27,4 @@ android/app/build/
 *.aab
 *.keystore
 *.jks
+data/raw/*.pdf

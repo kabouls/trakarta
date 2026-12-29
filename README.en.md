@@ -54,7 +54,7 @@
 
 | Layer | Source | Status |
 | --- | --- | --- |
-| **Train Schedules** | Retained weekday GTFS reference snapshot (94 stations, 1,125 Jabodetabek trips) | `SCHEDULE SIMULATION` · Not live / not certified current GAPEKA |
+| **Train Schedules** | [DJKA Kemenhub — Official GAPEKA 2026 Decree (KP-DJKA 116/2026, Annex II)](https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf) — effective 1 Dec 2026 (1,159 Jabodetabek KRL trips) | `SCHEDULE SIMULATION` · Not live GPS |
 | **Track & Station Geometry** | [OpenStreetMap](https://www.openstreetmap.org/) | `CANDIDATE / SCHEMATIC` · Not official geometry |
 | **Station Track Boards** | Trakarta internal schematic layouts | `SCHEMATIC` · Visual reference only |
 | **Vector Basemap** | [OpenFreeMap](https://openfreemap.org/) (*Positron*) | Open vector map tiles |

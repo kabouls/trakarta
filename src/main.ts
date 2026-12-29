@@ -30,7 +30,7 @@ import {
 } from './schedule/transit-queries.js';
 import { buildTripTrailMerc } from './schedule/trip-trail.js';
 import { TrakartaShell } from './ui/shell.js';
-import { WelcomeModal } from './ui/welcome-modal.js';
+import { WeekendModal, WelcomeModal } from './ui/welcome-modal.js';
 import SimWorker from './worker/simulation.worker.ts?worker';
 
 function lonToMercX(lon: number): number {
@@ -346,7 +346,16 @@ async function bootstrap(): Promise<void> {
     }
   };
 
-  const welcomeModal = new WelcomeModal(locale);
+  const weekendModal = new WeekendModal(locale);
+  let weekendChecked = false;
+  const maybeShowWeekendWarning = () => {
+    if (weekendChecked) return;
+    weekendChecked = true;
+    weekendModal.openIfWeekend(wibInfo.isWeekend);
+  };
+  const welcomeModal = new WelcomeModal(locale, () => {
+    maybeShowWeekendWarning();
+  });
 
   const shell = new TrakartaShell({
     locale,
@@ -364,6 +373,7 @@ async function bootstrap(): Promise<void> {
         localStorage.setItem('trakarta-v2-locale', next);
         shell.setLocale(next);
         welcomeModal.setLocale(next);
+        weekendModal.setLocale(next);
         if (mapHandle) shell.updateDisclaimers(mapHandle.isKpbInView());
         if (latestFrame) shell.updateFrame(latestFrame);
         if (selectedTrainTripId) openTrainById(selectedTrainTripId, false);
@@ -451,6 +461,9 @@ async function bootstrap(): Promise<void> {
   });
   shell.setPlaying(isPlaying);
   welcomeModal.open(false);
+  if (!welcomeModal.isOpen()) {
+    maybeShowWeekendWarning();
+  }
 
   mapHandle = await createTrakartaMap({
     container: 'map',
@@ -773,6 +786,11 @@ async function bootstrap(): Promise<void> {
     requestAnimationFrame(loop);
   }
   requestAnimationFrame(loop);
+
+  // Register Service Worker for offline schedule caching & instant live updates (Web + APK)
+  if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
 
   // Hydrate live alerts & crowd overlays immediately + refresh every 60s
   mapHandle?.setStationOverlays(latestAlerts, latestCrowd);

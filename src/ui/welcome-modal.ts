@@ -1,6 +1,7 @@
 import type { Locale } from '../data/types.js';
 
 const STORAGE_KEY = 'trakarta-v2-intro-dismissed-at';
+const WEEKEND_STORAGE_KEY = 'trakarta-v2-weekend-dismissed-at';
 export const INTRO_RESET_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
 /**
@@ -19,10 +20,18 @@ export const COMMUNITY_LINKS = {
 
 const PUBLIC_SOURCES = [
   {
-    nameId: 'KAI Commuter (Jadwal Publik KRL)',
-    nameEn: 'KAI Commuter (Public KRL Schedule)',
-    descId: 'Referensi jadwal perjalanan hari kerja (GTFS snapshot).',
-    descEn: 'Weekday timetable reference snapshot (GTFS).',
+    nameId: 'DJKA Kemenhub (GAPEKA Jawa 2026 Resmi)',
+    nameEn: 'DJKA Kemenhub (Official GAPEKA 2026 Decree)',
+    descId: 'Lampiran II KP-DJKA 116/2026 (berlaku 1 Des 2026 · 1.159 perjalanan KRL).',
+    descEn: 'Annex II KP-DJKA 116/2026 (effective 1 Dec 2026 · 1,159 KRL trips).',
+    url: 'https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf',
+    host: 'djka.kemenhub.go.id',
+  },
+  {
+    nameId: 'KAI Commuter (Info Layanan KRL)',
+    nameEn: 'KAI Commuter (KRL Service Info)',
+    descId: 'Portal jadwal & pengumuman operasional resmi KAI Commuter.',
+    descEn: 'Official KAI Commuter timetable & service announcements.',
     url: 'https://commuterline.id/',
     host: 'commuterline.id',
   },
@@ -68,15 +77,42 @@ export function markWelcomeDismissed(neverShowFor7Days: boolean, nowMs = Date.no
   }
 }
 
+export function shouldShowWeekendModal(isWeekend: boolean, nowMs = Date.now()): boolean {
+  if (!isWeekend) return false;
+  try {
+    const raw = localStorage.getItem(WEEKEND_STORAGE_KEY);
+    if (!raw) return true;
+    const dismissedAt = Number(raw);
+    if (!Number.isFinite(dismissedAt)) return true;
+    return nowMs - dismissedAt >= INTRO_RESET_MS;
+  } catch {
+    return true;
+  }
+}
+
+export function markWeekendDismissed(neverShowFor7Days: boolean, nowMs = Date.now()): void {
+  try {
+    if (neverShowFor7Days) {
+      localStorage.setItem(WEEKEND_STORAGE_KEY, String(nowMs));
+    } else {
+      localStorage.removeItem(WEEKEND_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage quota / private-mode restrictions
+  }
+}
+
 export class WelcomeModal {
   private locale: Locale;
   private backdropEl: HTMLDivElement | null = null;
   private showingQris = false;
   private neverShowChecked = false;
+  private onCloseCb: (() => void) | null = null;
   private onKeyDownBound: (e: KeyboardEvent) => void;
 
-  constructor(locale: Locale) {
+  constructor(locale: Locale, onClose?: () => void) {
     this.locale = locale;
+    this.onCloseCb = onClose ?? null;
     this.onKeyDownBound = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && this.backdropEl) {
         if (this.showingQris) {
@@ -135,6 +171,10 @@ export class WelcomeModal {
     this.renderContent();
   }
 
+  public isOpen(): boolean {
+    return this.backdropEl !== null;
+  }
+
   public close(savePreference: boolean): void {
     if (savePreference) {
       markWelcomeDismissed(this.neverShowChecked);
@@ -144,6 +184,7 @@ export class WelcomeModal {
       this.backdropEl = null;
     }
     document.removeEventListener('keydown', this.onKeyDownBound);
+    this.onCloseCb?.();
   }
 
   private renderContent(): void {
@@ -343,5 +384,143 @@ export class WelcomeModal {
     closeBtn.addEventListener('click', () => this.close(true));
 
     card.append(top, desc, qrBox, closeBtn);
+  }
+}
+
+/**
+ * Weekend-only pop-up overlay warning users that the bundled GTFS reference snapshot
+ * covers weekday schedules only, with an independent 7-day mute toggle.
+ */
+export class WeekendModal {
+  private locale: Locale;
+  private backdropEl: HTMLDivElement | null = null;
+  private neverShowChecked = false;
+  private onKeyDownBound: (e: KeyboardEvent) => void;
+
+  constructor(locale: Locale) {
+    this.locale = locale;
+    this.onKeyDownBound = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && this.backdropEl) {
+        this.close(false);
+      }
+    };
+  }
+
+  public setLocale(locale: Locale): void {
+    this.locale = locale;
+    if (this.backdropEl) this.renderContent();
+  }
+
+  public openIfWeekend(isWeekend: boolean, force = false): void {
+    if (!force && !shouldShowWeekendModal(isWeekend)) return;
+    if (this.backdropEl) {
+      this.renderContent();
+      return;
+    }
+
+    this.neverShowChecked = false;
+    const backdrop = document.createElement('div');
+    backdrop.className = 'welcome-backdrop';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-labelledby', 'weekend-modal-title');
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) this.close(false);
+    });
+
+    this.backdropEl = backdrop;
+    document.body.append(backdrop);
+    document.addEventListener('keydown', this.onKeyDownBound);
+    this.renderContent();
+  }
+
+  public close(savePreference: boolean): void {
+    if (savePreference) {
+      markWeekendDismissed(this.neverShowChecked);
+    }
+    if (this.backdropEl) {
+      this.backdropEl.remove();
+      this.backdropEl = null;
+    }
+    document.removeEventListener('keydown', this.onKeyDownBound);
+  }
+
+  private renderContent(): void {
+    if (!this.backdropEl) return;
+    const isId = this.locale === 'id';
+    this.backdropEl.innerHTML = '';
+
+    const card = document.createElement('div');
+    card.className = 'welcome-card';
+
+    const head = document.createElement('div');
+    head.className = 'welcome-header';
+
+    const badge = document.createElement('span');
+    badge.className = 'welcome-badge';
+    badge.textContent = isId ? 'AKHIR PEKAN · JADWAL HARI KERJA' : 'WEEKEND · WEEKDAY SCHEDULE';
+
+    const title = document.createElement('h2');
+    title.id = 'weekend-modal-title';
+    title.className = 'welcome-title';
+    title.textContent = isId ? 'Peringatan Jadwal Akhir Pekan' : 'Weekend Schedule Notice';
+
+    const lead = document.createElement('p');
+    lead.className = 'welcome-lead';
+    lead.textContent = isId
+      ? 'Hari ini akhir pekan (Sabtu/Minggu). Simulasi Trakarta memakai jadwal dasar GAPEKA 2026 (KP-DJKA 116/2026), namun perjalanan fakultatif (F) atau penyesuaian operasional akhir pekan KAI Commuter dapat berbeda dari simulasi.'
+      : 'Today is a weekend (Saturday/Sunday). Trakarta simulates from the base GAPEKA 2026 decree (KP-DJKA 116/2026), but facultative (F) trains or weekend operational adjustments by KAI Commuter may differ.';
+
+    const clarify = document.createElement('div');
+    clarify.className = 'welcome-ext-warning';
+    clarify.textContent = isId
+      ? 'Catatan: Layanan KRL tetap beroperasi di akhir pekan. Untuk jadwal resmi akhir pekan, silakan cek situs KAI Commuter atau aplikasi C-Access.'
+      : 'Note: KRL service still runs on weekends. For official weekend timetables, please check KAI Commuter or the C-Access app.';
+
+    const linkRow = document.createElement('div');
+    linkRow.className = 'welcome-actions-row';
+    const kciLink = document.createElement('a');
+    kciLink.className = 'welcome-action-btn';
+    kciLink.href = 'https://commuterline.id/perjalanan-krl/jadwal-kereta';
+    kciLink.target = '_blank';
+    kciLink.rel = 'noopener noreferrer';
+    kciLink.textContent = isId ? 'Cek Jadwal Resmi KCI ↗' : 'Check Official KCI Schedule ↗';
+    linkRow.append(kciLink);
+
+    head.append(badge, title, lead, clarify, linkRow);
+
+    const footer = document.createElement('div');
+    footer.className = 'welcome-footer';
+
+    const toggleLabel = document.createElement('label');
+    toggleLabel.className = 'welcome-toggle-row';
+    const toggleTextWrap = document.createElement('div');
+    toggleTextWrap.className = 'welcome-toggle-text';
+    const toggleMain = document.createElement('span');
+    toggleMain.textContent = isId ? 'Jangan tampilkan peringatan akhir pekan' : "Don't show weekend warning";
+    const toggleSub = document.createElement('small');
+    toggleSub.textContent = isId ? 'Otomatis muncul lagi tiap 7 hari' : 'Resets automatically every 7 days';
+    toggleTextWrap.append(toggleMain, toggleSub);
+
+    const toggleInput = document.createElement('input');
+    toggleInput.type = 'checkbox';
+    toggleInput.className = 'sim-toggle-input';
+    toggleInput.checked = this.neverShowChecked;
+    toggleInput.addEventListener('change', () => {
+      this.neverShowChecked = toggleInput.checked;
+    });
+    const toggleSwitch = document.createElement('span');
+    toggleSwitch.className = 'sim-toggle-switch';
+    toggleLabel.append(toggleInput, toggleSwitch, toggleTextWrap);
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'welcome-close-btn';
+    closeBtn.textContent = isId ? 'Mengerti, Tutup' : 'Got it, Close';
+    closeBtn.addEventListener('click', () => this.close(true));
+
+    footer.append(toggleLabel, closeBtn);
+    card.append(head, footer);
+    this.backdropEl.append(card);
   }
 }

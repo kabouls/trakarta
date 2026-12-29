@@ -54,7 +54,7 @@
 
 | Komponen | Sumber | Status |
 | --- | --- | --- |
-| **Jadwal Kereta** | Arsip referensi GTFS hari kerja (94 stasiun, 1.125 perjalanan Jabodetabek) | `SIMULASI JADWAL` · Bukan live / bukan GAPEKA resmi tersertifikasi |
+| **Jadwal Kereta** | [DJKA Kemenhub — GAPEKA Jawa 2026 (KP-DJKA 116/2026, Lampiran II)](https://djka.kemenhub.go.id/uploads/202611/KP%20DJKA%20116%20TAHUN%202026%20GAPEKA%20JAWA.pdf) — berlaku 1 Des 2026 (1.159 perjalanan KRL Jabodetabek) | `SIMULASI JADWAL` · Bukan GPS live |
 | **Geometri Rel & Stasiun** | [OpenStreetMap](https://www.openstreetmap.org/) | `KANDIDAT / SKEMATIK` · Bukan geometri resmi |
 | **Papan Jalur Stasiun** | Tata letak skematik internal Trakarta | `SKEMATIK` · Referensi visual saja |
 | **Peta Dasar (*Basemap*)** | [OpenFreeMap](https://openfreemap.org/) (*Positron*) | Peta vektor terbuka |

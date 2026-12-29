@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isKrlRelevant, parseGoogleNewsRss, parseIndonesianKrlAlert } from '../worker/src/parser.js';
 import { getActiveAlertsForStation, getCrowdMeta, type ServiceAlert } from '../src/data/live-feed.js';
+import { INTRO_RESET_MS, markWeekendDismissed, shouldShowWeekendModal } from '../src/ui/welcome-modal.js';
 
 describe('Indonesian KRL Alert Parser & Crowd Helpers', () => {
   it('detects disruption severity, stations, and routes from KRL notices', () => {
@@ -60,5 +61,25 @@ describe('Indonesian KRL Alert Parser & Crowd Helpers', () => {
     expect(getCrowdMeta(1)?.labelId).toBe('Tidak ramai');
     expect(getCrowdMeta(5)?.labelId).toBe('Sangat ramai');
     expect(getCrowdMeta(null)).toBeNull();
+  });
+
+  it('shows weekend warning only on weekends and respects 7-day mute', () => {
+    const store = new Map<string, string>();
+    (globalThis as unknown as { localStorage: Storage }).localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
+      clear: () => { store.clear(); },
+      key: () => null,
+      length: 0,
+    };
+
+    const now = 1_700_000_000_000;
+    expect(shouldShowWeekendModal(false, now)).toBe(false);
+    expect(shouldShowWeekendModal(true, now)).toBe(true);
+
+    markWeekendDismissed(true, now);
+    expect(shouldShowWeekendModal(true, now + 3 * 24 * 60 * 60 * 1000)).toBe(false);
+    expect(shouldShowWeekendModal(true, now + INTRO_RESET_MS + 1000)).toBe(true);
   });
 });

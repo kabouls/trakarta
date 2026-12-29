@@ -5,6 +5,9 @@ const config: CapacitorConfig = {
   appName: 'Trakarta',
   webDir: 'dist',
   server: {
+    // Live OTA updates directly from Cloudflare Pages (with offline SW cache fallback!)
+    url: 'https://trakarta.pages.dev',
+    cleartext: false,
     androidScheme: 'https',
   },
   android: {
