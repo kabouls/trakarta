@@ -330,4 +330,35 @@ describe('Trakarta v2 Transit Queries (Departures, Timelines, 0/1-Transfer Journ
     expect(departed!.motionState).toBe('MOVING');
     expect(departed!.isTurnaroundDwell).toBeUndefined();
   });
+
+  it('routes KA 6080 (KPB -> AK) directly without looping around Jatinegara and keeps all moving trains under realistic speed', () => {
+    const simEngine = new ScheduleEngine(corridors, stations, schedule);
+    const metersPerMerc = 40075016.686 * Math.cos((-6.2 * Math.PI) / 180);
+
+    // KA 6080 leaves KPB at 21:25 and arrives AK at 21:32; check speed at 21:28:30 -> 21:28:35
+    const t0 = 21 * 3600 + 28 * 60 + 30;
+    const fA = simEngine.evaluate(t0, 'ALL');
+    const fB = simEngine.evaluate(t0 + 5, 'ALL');
+    const trA = fA.trains.find((tr) => tr.trainNumber === '6080');
+    const trB = fB.trains.find((tr) => tr.trainNumber === '6080');
+    expect(trA).toBeDefined();
+    expect(trB).toBeDefined();
+    const k6080SpeedKmh = (Math.hypot(trB!.mx - trA!.mx, trB!.my - trA!.my) * metersPerMerc / 5) * 3.6;
+    expect(k6080SpeedKmh).toBeLessThan(90);
+    expect(k6080SpeedKmh).toBeGreaterThan(10);
+
+    // Audit ALL active moving trains across peak/evening timestamps for runaway loop-detour speeds (>135 km/h)
+    for (const checkSec of [8 * 3600 + 30 * 60, 17 * 3600 + 30 * 60, 21 * 3600 + 30 * 60]) {
+      const s0 = simEngine.evaluate(checkSec, 'ALL');
+      const s1 = simEngine.evaluate(checkSec + 2, 'ALL');
+      const byId = new Map(s1.trains.map((tr) => [tr.tripId, tr]));
+      for (const tr of s0.trains) {
+        if (tr.motionState !== 'MOVING') continue;
+        const next = byId.get(tr.tripId);
+        if (!next || next.motionState !== 'MOVING') continue;
+        const speedKmh = (Math.hypot(next.mx - tr.mx, next.my - tr.my) * metersPerMerc / 2) * 3.6;
+        expect(speedKmh, `KA ${tr.trainNumber} (${tr.routeId} ${tr.fromStationId}->${tr.toStationId})`).toBeLessThan(135);
+      }
+    }
+  });
 });

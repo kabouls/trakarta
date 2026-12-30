@@ -397,18 +397,20 @@ export class ScheduleEngine {
       return null;
     }
 
-    // Both stations must genuinely lie close to the same corridor (~250m max, 4e-11 in Mercator^2)
-    // so cross-junction hops (e.g. MRT elevated -> underground portal) route through the junction instead of cutting a chord.
-    const MAX_STATION_ON_CORRIDOR_SQ = 4e-11;
-    let best: { corridorIdx: number; fromM: number; toM: number; score: number } | null = null;
+    // Both stations must genuinely lie close to the same corridor (~440m max, 1.2e-10 in Mercator^2)
+    // so KPB (256m from corridor-1 start) connects directly to AK without looping around JNG,
+    // while cross-junction hops (e.g. MRT ASEAN/Senayan 670-840m from opposite portal) still route through the junction.
+    const MAX_STATION_ON_CORRIDOR_SQ = 1.2e-10;
+    let best: { corridorIdx: number; fromM: number; toM: number; pathM: number; score: number } | null = null;
     for (const fp of fromProjs) {
       if (fp.distSq > MAX_STATION_ON_CORRIDOR_SQ) continue;
       for (const tp of toProjs) {
         if (fp.corridorIdx !== tp.corridorIdx) continue;
         if (tp.distSq > MAX_STATION_ON_CORRIDOR_SQ) continue;
+        const pathM = Math.abs(tp.cumM - fp.cumM);
         const score = fp.distSq + tp.distSq;
-        if (!best || score < best.score) {
-          best = { corridorIdx: fp.corridorIdx, fromM: fp.cumM, toM: tp.cumM, score };
+        if (!best || pathM < best.pathM - 500 || (Math.abs(pathM - best.pathM) <= 500 && score < best.score)) {
+          best = { corridorIdx: fp.corridorIdx, fromM: fp.cumM, toM: tp.cumM, pathM, score };
         }
       }
     }
@@ -422,6 +424,7 @@ export class ScheduleEngine {
       fp: StationProjection;
       tp: StationProjection;
       j: { mA: number; mB: number; distSq: number };
+      pathM: number;
       score: number;
     } | null = null;
     for (const fp of fromProjs) {
@@ -430,9 +433,10 @@ export class ScheduleEngine {
         if (tp.distSq > 9e-10 || fp.corridorIdx === tp.corridorIdx) continue;
         const j = this.junctions.get(`${fp.corridorIdx}|${tp.corridorIdx}`);
         if (!j) continue;
+        const pathM = Math.abs(fp.cumM - j.mA) + Math.abs(tp.cumM - j.mB);
         const score = fp.distSq + tp.distSq + j.distSq;
-        if (!bestPair || score < bestPair.score) {
-          bestPair = { fp, tp, j, score };
+        if (!bestPair || pathM < bestPair.pathM - 500 || (Math.abs(pathM - bestPair.pathM) <= 500 && score < bestPair.score)) {
+          bestPair = { fp, tp, j, pathM, score };
         }
       }
     }
