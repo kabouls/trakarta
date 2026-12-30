@@ -634,8 +634,13 @@ export class ScheduleEngine {
       const isTurnaroundDwell = Boolean(
         turnaround && sec > turnaround.layoverStartSec && sec < firstDep,
       );
+      // Also render trains originating at this station during their 5-minute pre-departure boarding/prep window
+      const ORIGIN_PREP_WINDOW_SEC = 5 * 60;
+      const isOriginPrepDwell =
+        !isTurnaroundDwell && sec >= firstDep - ORIGIN_PREP_WINDOW_SEC && sec < firstDep;
+      const isPreDepartDwell = isTurnaroundDwell || isOriginPrepDwell;
 
-      if (!isTurnaroundDwell && (sec < firstDep || sec > lastArr)) continue;
+      if (!isPreDepartDwell && (sec < firstDep || sec > lastArr)) continue;
       routeCounts[trip.r] += 1;
       if (!matchesRouteFilter(trip.r, routeFilter)) continue;
 
@@ -658,7 +663,7 @@ export class ScheduleEngine {
       let progress = 0;
       let singleTrack = spine.singleTrackAtStop[0] === 1;
 
-      if (!isTurnaroundDwell) {
+      if (!isPreDepartDwell) {
         for (let i = 0; i < stops.length; i++) {
           const [stIdx, arr, dep] = stops[i];
           if (sec >= arr && sec <= dep) {
@@ -719,7 +724,7 @@ export class ScheduleEngine {
         progress,
         mx: centerPt.mx,
         my: centerPt.my,
-        ...(isTurnaroundDwell ? { isTurnaroundDwell: true } : {}),
+        ...(isPreDepartDwell ? { isTurnaroundDwell: true } : {}),
         ...(turnaround ? { previousTripId: turnaround.prevTripId } : {}),
       });
     }

@@ -9,9 +9,12 @@ import {
 } from '../data/types.js';
 
 export const RAIL_MAX_NODES = 4;
+export const RAIL_ORIGIN_PCT = 8;
 export const RAIL_TARGET_PCT = 92;
 export const RAIL_NODE_GAP_PCT = 28;
 export const RAIL_AT_TARGET_ETA_SEC = 30;
+/** Seconds before scheduled departure when an originating terminus train is in standby/layover (> 5 min) */
+export const RAIL_STANDBY_ETA_SEC = 300;
 /** Seconds after departure during which a departing train visibly glides off the right edge before removal */
 export const RAIL_DEPART_EXIT_SEC = 28;
 /** Compact collision gap (24%) with vertical staggering for narrow ETA/status chips ("11 mnt", "Di stasiun") */
@@ -40,7 +43,13 @@ export interface RailTrainMarker {
   isDeparting: boolean;
   /** 0..1 progress of leaving the station illustration before disappearing */
   departProgress: number;
-  /** STOPPED = at station (|), TRANSITION = departing/arriving (1 chevron), MOVING = cruising (2 chevrons) */
+  /** True when the train originates at this station (0 upstream stops) */
+  isOriginating?: boolean;
+  /** True when this station is the train's final terminating station */
+  isTerminating?: boolean;
+  /** True when the train is in a longer scheduled layover/standby waiting to re-operate at a first/last station */
+  isStandby?: boolean;
+  /** STOPPED = at station, TRANSITION = departing/arriving (blinking chevron), MOVING = cruising (looping chevron) */
   motionPhase: RailTrainMotionPhase;
   /** 0 = normal above rail, 1 = staggered higher so adjacent train badges never collide */
   staggerRow: 0 | 1;
@@ -60,6 +69,10 @@ export interface LaneRailModel {
   nodes: RailStopNode[];
   trains: RailTrainMarker[];
   empty: boolean;
+  /** True when target station is the first/origin station (rail flipped: origin on left -> next 3 stations right) */
+  isOriginMode?: boolean;
+  /** ETA (min) of the 2nd scheduled departure when in origin mode (shown cleanly without stacking pills) */
+  nextOriginEtaMin?: number | null;
   nextService?: NextServiceInfo | null;
 }
 
@@ -153,6 +166,7 @@ interface ApproachCandidate {
   stops: [number, number, number][];
   atTarget: boolean;
   isDeparting: boolean;
+  isTerminating: boolean;
   departProgress: number;
   motionPhase: RailTrainMotionPhase;
   stopFloatPos: number;
@@ -234,6 +248,7 @@ function collectApproachCandidates(
       stops,
       atTarget,
       isDeparting,
+      isTerminating,
       departProgress,
       motionPhase,
       stopFloatPos,
@@ -394,6 +409,77 @@ function buildRailFromCandidates(
     }
   }
 
+  const isOriginMode = nodeTemplatePos === 0 && nodeTemplateStops.length >= 2;
+
+  if (isOriginMode) {
+    // Reversed Departure Rail: target origin station on LEFT (8%), next up to 3 downstream stations to the right
+    const slice = nodeTemplateStops.slice(0, RAIL_MAX_NODES);
+    const nodes: RailStopNode[] = slice.map((entry, idx) => {
+      const stId = schedule.stationIds[entry[0]];
+      const st = stations.stations.find((s) => s.id === stId);
+      return {
+        stationId: stId,
+        label: shortName(st?.name || stId),
+        positionPct: RAIL_ORIGIN_PCT + idx * RAIL_NODE_GAP_PCT,
+        isTarget: idx === 0,
+      };
+    });
+
+    const departing = candidates.find((c) => c.isDeparting);
+    const upcoming = candidates.filter((c) => !c.isDeparting);
+    const nextUp = upcoming[0];
+    const secondUp = upcoming[1];
+    const trains: RailTrainMarker[] = [];
+
+    if (nextUp) {
+      trains.push({
+        tripId: nextUp.tripId,
+        trainNumber: nextUp.trainNumber,
+        headsign: nextUp.headsign,
+        positionPct: RAIL_ORIGIN_PCT,
+        etaSec: nextUp.etaSec,
+        arrivalSec: nextUp.arrivalSec,
+        atTarget: nextUp.atTarget,
+        isOutsideWindow: false,
+        isDeparting: false,
+        departProgress: 0,
+        isOriginating: true,
+        isTerminating: false,
+        isStandby: nextUp.etaSec > RAIL_STANDBY_ETA_SEC,
+        motionPhase: nextUp.atTarget ? 'TRANSITION' : 'STOPPED',
+        staggerRow: 0,
+      });
+    }
+    if (departing) {
+      const depPct = Math.round((RAIL_ORIGIN_PCT + departing.departProgress * RAIL_NODE_GAP_PCT) * 10) / 10;
+      trains.push({
+        tripId: departing.tripId,
+        trainNumber: departing.trainNumber,
+        headsign: departing.headsign,
+        positionPct: depPct,
+        etaSec: 0,
+        arrivalSec: departing.arrivalSec,
+        atTarget: true,
+        isOutsideWindow: false,
+        isDeparting: true,
+        departProgress: departing.departProgress,
+        isOriginating: true,
+        isTerminating: false,
+        isStandby: false,
+        motionPhase: 'TRANSITION',
+        staggerRow: 0,
+      });
+    }
+
+    return {
+      nodes,
+      trains,
+      empty: false,
+      isOriginMode: true,
+      nextOriginEtaMin: secondUp ? Math.max(1, Math.round(secondUp.etaSec / 60)) : null,
+    };
+  }
+
   const startIdx = Math.max(0, nodeTemplatePos - (RAIL_MAX_NODES - 1));
   const slice = nodeTemplateStops.slice(startIdx, nodeTemplatePos + 1);
   const nodeCount = slice.length;
@@ -445,6 +531,11 @@ function buildRailFromCandidates(
       rawPct = Math.max(minPct, Math.min(RAIL_TARGET_PCT, rawPct));
     }
 
+    const isOriginating = c.targetPosInTrip === 0;
+    const isStandby =
+      (c.isTerminating && c.atTarget) ||
+      (isOriginating && !c.isDeparting && c.etaSec > RAIL_STANDBY_ETA_SEC);
+
     return {
       tripId: c.tripId,
       trainNumber: c.trainNumber,
@@ -456,6 +547,9 @@ function buildRailFromCandidates(
       isOutsideWindow,
       isDeparting: c.isDeparting,
       departProgress: c.departProgress,
+      isOriginating,
+      isTerminating: c.isTerminating,
+      isStandby,
       motionPhase: c.motionPhase,
       staggerRow: 0,
     };

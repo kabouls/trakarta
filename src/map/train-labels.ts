@@ -26,6 +26,9 @@ export class TrainLabelsOverlay {
   private selectedLaneId: string | null = null;
   private selectedStationId: string | null = null;
   private hasSelectionFocus = false;
+  private journeyDimMode = false;
+  private focusedTripId: string | null = null;
+  private journeyTripIds: Set<string> | null = null;
   private dpr = 1;
   private wasDrawn = false;
   private textWidthCache = new Map<string, number>();
@@ -77,6 +80,17 @@ export class TrainLabelsOverlay {
     this.selectedStationId = selectedStationId;
     this.hasSelectionFocus = Boolean(selectedLaneId || hasTrainFocus);
     this.refreshCalloutBox();
+    this.draw();
+  }
+
+  public setJourneyFocus(
+    dimMode: boolean,
+    tripIds: string[] | null,
+    focusedTripId: string | null = null,
+  ): void {
+    this.journeyDimMode = dimMode;
+    this.focusedTripId = focusedTripId;
+    this.journeyTripIds = tripIds && tripIds.length > 0 ? new Set(tripIds) : null;
     this.draw();
   }
 
@@ -176,7 +190,11 @@ export class TrainLabelsOverlay {
           if (p.x < sidebarSafeX + 8 || p.x > w - 12 || p.y < 52 || p.y > h - 52) continue;
 
           const isSelectedLane = this.selectedLaneId === lane.id;
-          const nodeAlpha = this.hasSelectionFocus && !isSelectedLane ? 0.35 : 1.0;
+          const nodeAlpha = this.journeyDimMode
+            ? (this.selectedStationId === board.code ? 1.0 : 0.20)
+            : this.hasSelectionFocus && !isSelectedLane
+              ? 0.35
+              : 1.0;
           const r = isSelectedLane ? 5.2 : 4.2;
 
           ctx.save();
@@ -279,6 +297,9 @@ export class TrainLabelsOverlay {
         const cx = x0 + badgeDotR;
         const labelStartX = cx + badgeDotR + dotGap;
         ctx.save();
+        if (this.journeyDimMode && !isSelectedStation) {
+          ctx.globalAlpha = 0.22;
+        }
         if (isSelectedStation) {
           const padX = 9;
           const padY = 5;
@@ -370,17 +391,34 @@ export class TrainLabelsOverlay {
       const tw = this.measureCached('p', label) + 12;
       const th = 17;
 
-      const nx = -Math.sin(bearing);
-      const ny = Math.cos(bearing);
+      const geoNx = -Math.sin(bearing);
+      const geoNy = Math.cos(bearing);
       const headMerc = this.getTrainHeadMerc?.(tr.tripId) ?? null;
-      const anchorMx = headMerc ? headMerc.mx : rawMx + nx * laneSign * pairOffsetMerc;
-      const anchorMy = headMerc ? headMerc.my : rawMy + ny * laneSign * pairOffsetMerc;
+      const anchorMx = headMerc ? headMerc.mx : rawMx + geoNx * laneSign * pairOffsetMerc;
+      const anchorMy = headMerc ? headMerc.my : rawMy + geoNy * laneSign * pairOffsetMerc;
 
       const pt = this.map.project([mercToLon(anchorMx), mercToLat(anchorMy)]);
+      // Project a tiny forward step along bearing so the label normal is exact in screen-space
+      // (rotation-safe when the map is rotated in Journey Mode or manually!)
+      const stepMerc = 1e-6;
+      const ptFwd = this.map.project([
+        mercToLon(anchorMx + Math.cos(bearing) * stepMerc),
+        mercToLat(anchorMy + Math.sin(bearing) * stepMerc),
+      ]);
+      const tdx = ptFwd.x - pt.x;
+      const tdy = ptFwd.y - pt.y;
+      const tLen = Math.hypot(tdx, tdy) || 1;
       const sideSign = laneSign >= 0 ? 1 : -1;
-      const padFromHead = 13;
-      const lx = pt.x + nx * sideSign * (padFromHead + Math.abs(nx) * (tw * 0.5));
-      const ly = pt.y + ny * sideSign * (padFromHead + Math.abs(ny) * (th * 0.5));
+      const nx = (-tdy / tLen) * sideSign;
+      const ny = (tdx / tLen) * sideSign;
+
+      // Exact supporting-box projection along (nx, ny): guarantees the pill's nearest corner
+      // stays at least `padFromCenter` px clear of the train centerline at EVERY angle & rotation!
+      const halfBoxProj = Math.abs(nx) * (tw * 0.5) + Math.abs(ny) * (th * 0.5);
+      const padFromCenter = deep ? 20 : 18;
+      const dist = padFromCenter + halfBoxProj;
+      const lx = pt.x + nx * dist;
+      const ly = pt.y + ny * dist;
 
       if (lx < sidebarSafeX + 20 || lx > w - 24 || ly < 60 || ly > h - 64) continue;
 
@@ -390,10 +428,19 @@ export class TrainLabelsOverlay {
       placed.push(box);
       this.trainBadgeHits.push({ tripId: tr.tripId, ...box });
 
+      const isHighlightedTrain =
+        (!this.journeyDimMode && !this.focusedTripId) ||
+        tr.tripId === this.focusedTripId ||
+        Boolean(this.journeyTripIds?.has(tr.tripId));
+      const labelAlpha = isHighlightedTrain ? 1.0 : this.journeyDimMode ? 0.20 : 0.38;
+
       ctx.save();
-      ctx.shadowColor = 'rgba(17, 24, 39, 0.08)';
-      ctx.shadowBlur = 8;
-      ctx.shadowOffsetY = 2;
+      ctx.globalAlpha = labelAlpha;
+      if (isHighlightedTrain) {
+        ctx.shadowColor = 'rgba(17, 24, 39, 0.08)';
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 2;
+      }
       ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
       ctx.strokeStyle = '#e4eaf4';
       ctx.lineWidth = 1;

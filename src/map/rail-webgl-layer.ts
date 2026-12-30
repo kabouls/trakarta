@@ -93,9 +93,9 @@ void main() {
   //   6 = subtle underground tunnel track (soft translucent core + delicate dashed tunnel walls)
   if (v_style > 5.5) {
     float absSide = abs(v_side);
-    // Translucent inner tunnel rail + crisp dashed outer tunnel bore walls
-    float p = mod(v_distPx, 12.0);
-    float wallDash = (1.0 - smoothstep(0.0, 0.7, p) * (1.0 - smoothstep(5.5, 6.2, p)));
+    // Translucent inner tunnel rail + crisp longer dashed outer tunnel bore walls
+    float p = mod(v_distPx, 24.0);
+    float wallDash = (1.0 - smoothstep(0.0, 0.85, p) * (1.0 - smoothstep(13.2, 14.05, p)));
     float isWall = smoothstep(0.58, 0.76, absSide);
     float innerAlpha = 0.50;
     float wallAlpha = 0.90 * (1.0 - wallDash);
@@ -123,38 +123,38 @@ void main() {
     return;
   }
   if (v_style > 3.5) {
-    float speed = u_reducedMotion > 0.5 ? 0.0 : -28.0;
-    float p = mod(v_distPx - u_timeSec * speed, 28.0);
-    float dStart = smoothstep(0.0, 0.85, p);
-    float dEnd = 1.0 - smoothstep(15.2, 16.05, p);
+    float speed = u_reducedMotion > 0.5 ? 0.0 : -32.0;
+    float p = mod(v_distPx - u_timeSec * speed, 36.0);
+    float dStart = smoothstep(0.0, 0.9, p);
+    float dEnd = 1.0 - smoothstep(21.2, 22.1, p);
     float mask = dStart * dEnd;
     if (mask < 0.02) discard;
     gl_FragColor = vec4(0.145, 0.388, 0.922, u_opacity * edgeAlpha * mask);
     return;
   }
   if (v_style > 2.5) {
-    float p = mod(v_distPx, 16.0);
+    float p = mod(v_distPx, 32.0);
     float dStart = smoothstep(0.0, 0.9, p);
-    float dEnd = 1.0 - smoothstep(8.2, 9.1, p);
+    float dEnd = 1.0 - smoothstep(19.2, 20.1, p);
     float mask = dStart * dEnd;
     if (mask < 0.02) discard;
     gl_FragColor = vec4(0.047, 0.478, 0.392, u_opacity * 0.88 * edgeAlpha * mask);
     return;
   }
   if (v_style > 1.5 && v_style < 2.5) {
-    float speed = u_reducedMotion > 0.5 ? 0.0 : 28.0;
-    float p = mod(v_distPx - u_timeSec * speed, 28.0);
-    float dStart = smoothstep(0.0, 0.85, p);
-    float dEnd = 1.0 - smoothstep(15.2, 16.05, p);
+    float speed = u_reducedMotion > 0.5 ? 0.0 : 32.0;
+    float p = mod(v_distPx - u_timeSec * speed, 36.0);
+    float dStart = smoothstep(0.0, 0.9, p);
+    float dEnd = 1.0 - smoothstep(21.2, 22.1, p);
     float mask = dStart * dEnd;
     if (mask < 0.02) discard;
     gl_FragColor = vec4(0.145, 0.388, 0.922, u_opacity * edgeAlpha * mask);
     return;
   }
   if (v_style > 0.5 && v_style < 1.5) {
-    float p = mod(v_distPx, 16.0);
-    float dStart = smoothstep(0.0, 0.85, p);
-    float dEnd = 1.0 - smoothstep(8.4, 9.25, p);
+    float p = mod(v_distPx, 30.0);
+    float dStart = smoothstep(0.0, 0.9, p);
+    float dEnd = 1.0 - smoothstep(17.2, 18.1, p);
     float mask = dStart * dEnd;
     if (mask < 0.02) discard;
     gl_FragColor = vec4(v_color, u_opacity * 0.78 * edgeAlpha * mask);
@@ -226,8 +226,9 @@ void main() {
   float isSelected = step(50.0, remMode);
   float mode = remMode - isSelected * 100.0;
   float isTapered = max(isMrt, isLrt);
-  // Unified focus style: selected train stays 100% full color; everything else recedes to 38% opacity
-  float focusAlpha = (u_hasFocus > 0.5 && isSelected < 0.5) ? 0.38 : 1.0;
+  // Unified focus style: selected train stays 100% full color; everything else recedes evenly (18% in journey mode, 38% normally)
+  float dimAlpha = u_hasFocus > 1.5 ? 0.18 : 0.38;
+  float focusAlpha = (u_hasFocus > 0.5 && isSelected < 0.5) ? dimAlpha : 1.0;
 
   float d;
   float outlineW;
@@ -298,15 +299,6 @@ void main() {
     }
     outlineW = clamp(halfWid * 0.22, 1.15, 1.55);
     chevX = v_uv.x;
-  }
-
-  // Selected train gets a gentle breathing luminous outer halo while keeping its inner body 100% full color
-  if (isSelected > 0.5 && d > 0.0 && d < 3.8) {
-    float pulse = u_reducedMotion > 0.5 ? 0.75 : (0.45 + 0.55 * (0.5 + 0.5 * sin(u_timeSec * 4.4)));
-    float glow = (1.0 - smoothstep(0.0, 3.8, d)) * 0.65 * pulse;
-    vec3 glowCol = isMrt > 0.5 ? vec3(0.58, 0.64, 0.72) : v_color;
-    gl_FragColor = vec4(glowCol, glow);
-    return;
   }
 
   // Smooth sub-pixel anti-aliased edge
@@ -389,6 +381,26 @@ void main() {
     float insideArm = step(abs(v_uv.y), arm * 0.85);
     float chevMask = (1.0 - smoothstep(strokeHalf - 0.5, strokeHalf + 0.6, chevronDist)) * insideArm;
     col = mix(col, vec3(1.0), chevMask * 0.24);
+  }
+
+  // Upgraded Hero Train detailing when a train is focused/selected in close or deep zoom:
+  // crisp dark cab windshield + twin warm headlights at the leading nose + subtle metallic roof sheen
+  if (isSelected > 0.5 && mode >= 0.5 && d <= -outlineW) {
+    float distFromFront = totalLen - v_uv.x;
+    float latNorm = clamp(abs(v_uv.y) / max(1.0, halfWid), 0.0, 1.0);
+    float cabGlass =
+      (1.0 - smoothstep(halfWid * 0.38, halfWid * 1.15, distFromFront)) *
+      smoothstep(halfWid * 0.14, halfWid * 0.34, distFromFront) *
+      (1.0 - smoothstep(0.62, 0.76, latNorm));
+    col = mix(col, vec3(0.06, 0.09, 0.14), cabGlass * 0.78);
+
+    float headLightX = 1.0 - smoothstep(0.0, halfWid * 0.36, distFromFront);
+    float headLightY = exp(-pow((latNorm - 0.44) * 6.5, 2.0));
+    float headLight = headLightX * headLightY;
+    col = mix(col, vec3(1.0, 0.96, 0.72), clamp(headLight * 0.95, 0.0, 1.0));
+
+    float roofRidge = (1.0 - smoothstep(0.0, 0.38, latNorm)) * step(halfWid * 1.2, distFromFront);
+    col = mix(col, vec3(1.0), roofRidge * 0.12);
   }
 
   gl_FragColor = vec4(col, edgeAlpha);
@@ -721,7 +733,9 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
   private selectedLaneId: string | null = null;
   private focusedTripKey: number | null = null;
   private focusedRouteId: RouteId | null = null;
+  private journeyTripKeys: Set<number> | null = null;
   private selectedTrailMerc: number[] | null = null;
+  private journeyDimMode = false;
   private activeStationRoutes: Record<string, boolean> = {};
   private basoettaOperational = false;
   private activeStatusSignature = '';
@@ -747,6 +761,33 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
   private readonly segNy = new Float64Array(RIBBON_SAMPLES - 1);
   private readonly vnx = new Float64Array(RIBBON_SAMPLES);
   private readonly vny = new Float64Array(RIBBON_SAMPLES);
+  private readonly rtcMatrix = new Float32Array(16);
+
+  // Cached WebGL1 attribute & uniform locations (eliminates ~68 synchronous GL driver queries/frame)
+  private trackLocs: {
+    pos: number;
+    norm: number;
+    dist: number;
+    col: number;
+    meta: number;
+    side: number;
+    uMatrix: WebGLUniformLocation | null;
+    uMercPerPx: WebGLUniformLocation | null;
+    uScaleK: WebGLUniformLocation | null;
+    uTimeSec: WebGLUniformLocation | null;
+    uReducedMotion: WebGLUniformLocation | null;
+    uOpacity: WebGLUniformLocation | null;
+  } | null = null;
+  private trainLocs: {
+    pos: number;
+    uv: number;
+    col: number;
+    params: number;
+    uMatrix: WebGLUniformLocation | null;
+    uTimeSec: WebGLUniformLocation | null;
+    uReducedMotion: WebGLUniformLocation | null;
+    uHasFocus: WebGLUniformLocation | null;
+  } | null = null;
 
   public renderCount = 0;
 
@@ -808,6 +849,33 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
   public setSelectedTripTrail(merc: number[] | null): void {
     this.selectedTrailMerc = merc && merc.length >= 4 ? merc : null;
     this.trailDirty = true;
+    this.map?.triggerRepaint();
+  }
+
+  public setJourneyDimMode(active: boolean): void {
+    if (this.journeyDimMode === active) return;
+    this.journeyDimMode = active;
+    this.map?.triggerRepaint();
+  }
+
+  public setJourneyTripIds(tripIds: string[] | null): void {
+    if (!tripIds || tripIds.length === 0) {
+      if (this.journeyTripKeys === null) return;
+      this.journeyTripKeys = null;
+      this.trainsDirty = true;
+      this.map?.triggerRepaint();
+      return;
+    }
+    const next = new Set(tripIds.map((id) => hashString(id)));
+    if (
+      this.journeyTripKeys &&
+      this.journeyTripKeys.size === next.size &&
+      [...next].every((k) => this.journeyTripKeys!.has(k))
+    ) {
+      return;
+    }
+    this.journeyTripKeys = next;
+    this.trainsDirty = true;
     this.map?.triggerRepaint();
   }
 
@@ -896,6 +964,31 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     this.trackProg = linkProgram(gl, TRACK_VERT, TRACK_FRAG);
     this.trainProg = linkProgram(gl, TRAIN_VERT, TRAIN_FRAG);
 
+    this.trackLocs = {
+      pos: gl.getAttribLocation(this.trackProg, 'a_pos'),
+      norm: gl.getAttribLocation(this.trackProg, 'a_normal'),
+      dist: gl.getAttribLocation(this.trackProg, 'a_distPx'),
+      col: gl.getAttribLocation(this.trackProg, 'a_color'),
+      meta: gl.getAttribLocation(this.trackProg, 'a_meta'),
+      side: gl.getAttribLocation(this.trackProg, 'a_side'),
+      uMatrix: gl.getUniformLocation(this.trackProg, 'u_matrix'),
+      uMercPerPx: gl.getUniformLocation(this.trackProg, 'u_mercPerPx'),
+      uScaleK: gl.getUniformLocation(this.trackProg, 'u_scaleK'),
+      uTimeSec: gl.getUniformLocation(this.trackProg, 'u_timeSec'),
+      uReducedMotion: gl.getUniformLocation(this.trackProg, 'u_reducedMotion'),
+      uOpacity: gl.getUniformLocation(this.trackProg, 'u_opacity'),
+    };
+    this.trainLocs = {
+      pos: gl.getAttribLocation(this.trainProg, 'a_pos'),
+      uv: gl.getAttribLocation(this.trainProg, 'a_uv'),
+      col: gl.getAttribLocation(this.trainProg, 'a_color'),
+      params: gl.getAttribLocation(this.trainProg, 'a_params'),
+      uMatrix: gl.getUniformLocation(this.trainProg, 'u_matrix'),
+      uTimeSec: gl.getUniformLocation(this.trainProg, 'u_timeSec'),
+      uReducedMotion: gl.getUniformLocation(this.trainProg, 'u_reducedMotion'),
+      uHasFocus: gl.getUniformLocation(this.trainProg, 'u_hasFocus'),
+    };
+
     this.overviewVbo = gl.createBuffer();
     this.overviewDimVbo = gl.createBuffer();
     this.deepTrackVbo = gl.createBuffer();
@@ -920,6 +1013,8 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     if (this.trainVbo) gl.deleteBuffer(this.trainVbo);
     if (this.trackProg) gl.deleteProgram(this.trackProg);
     if (this.trainProg) gl.deleteProgram(this.trainProg);
+    this.trackLocs = null;
+    this.trainLocs = null;
     this.map = null;
     this.gl = null;
   }
@@ -1293,7 +1388,7 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
         }
         trailMerc = snapped;
       }
-      pushRibbon(verts, trailMerc, [0.047, 0.478, 0.392], deep ? 3.2 : -3.4, 3);
+      pushRibbon(verts, trailMerc, [0.047, 0.478, 0.392], deep ? 1.85 : -2.05, 3);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.trailVbo);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.DYNAMIC_DRAW);
@@ -1424,7 +1519,9 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
       const routeId = ROUTE_ORDER[routeIdx] || 'BOGOR';
       const tripId = frame.trains[i]?.tripId || String(i);
       const tripKey = hashString(tripId);
-      const isSelected = this.focusedTripKey !== null && tripKey === this.focusedTripKey;
+      const isSelected =
+        (this.focusedTripKey !== null && tripKey === this.focusedTripKey) ||
+        Boolean(this.journeyTripKeys && this.journeyTripKeys.has(tripKey));
 
       // Skip off-screen trains during close/deep zoom (always keep selected/followed train!)
       if (!isSelected && (rawMx < cullMinX || rawMx > cullMaxX || rawMy < cullMinY || rawMy > cullMaxY)) {
@@ -1445,14 +1542,28 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
       // - Individual car separation ONLY in close deep zoom when each car is clearly elongated (never thin slices!)
       const isLrtRoute = routeId === 'LRT_CB' || routeId === 'LRT_BK' || routeId === 'LRT_JKT';
       const carLenM = isLrtRoute ? 14.5 : 20.0;
-      const physLenM = carCount * carLenM + (carCount - 1) * 1.1;
-      const physLenPx = physLenM / Math.max(0.05, mpp);
+      const rawPhysLenM = carCount * carLenM + (carCount - 1) * 1.1;
+      // Short 2-car LRT trainsets (~30m) get a readable minimum visual capsule length at mid/deep zoom
+      // (and when selected/followed) so they stay clearly visible even when stopped at a station marker
+      const minVisualLenPx =
+        isLrtRoute && (deep || zoom >= 14.0 || isSelected)
+          ? isSelected
+            ? 34.0
+            : 24.0
+          : isSelected && (deep || zoom >= 14.0)
+            ? 30.0
+            : 0.0;
+      const physLenPx = Math.max(rawPhysLenM / Math.max(0.05, mpp), minVisualLenPx);
+      const physLenM = Math.max(rawPhysLenM, physLenPx * mpp);
       let halfWidPx: number;
       if (deep) {
         halfWidPx = Math.max(5.5, Math.min(11.0, 13.6 * scaleK * 0.5));
       } else {
         const zt = Math.max(0, Math.min(1, (zoom - 10.5) / (15.6 - 10.5)));
         halfWidPx = 6.8 - zt * 1.3;
+      }
+      if (isSelected && (deep || zoom >= 13.8)) {
+        halfWidPx *= 1.14;
       }
 
       // Selected train gets +100; MRT gets +200 (black/metallic tapered); LRT gets +400 (light-rail livery)
@@ -1653,37 +1764,31 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     timeSec: number,
     opacity: number,
   ): void {
-    if (vertCount <= 0) return;
+    if (vertCount <= 0 || !this.trackLocs) return;
+    const loc = this.trackLocs;
     gl.useProgram(prog);
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
 
     const stride = TRACK_FLOAT_STRIDE * 4;
-    const locPos = gl.getAttribLocation(prog, 'a_pos');
-    const locNorm = gl.getAttribLocation(prog, 'a_normal');
-    const locDist = gl.getAttribLocation(prog, 'a_distPx');
-    const locCol = gl.getAttribLocation(prog, 'a_color');
-    const locMeta = gl.getAttribLocation(prog, 'a_meta');
-    const locSide = gl.getAttribLocation(prog, 'a_side');
+    gl.enableVertexAttribArray(loc.pos);
+    gl.vertexAttribPointer(loc.pos, 2, gl.FLOAT, false, stride, 0);
+    gl.enableVertexAttribArray(loc.norm);
+    gl.vertexAttribPointer(loc.norm, 2, gl.FLOAT, false, stride, 8);
+    gl.enableVertexAttribArray(loc.dist);
+    gl.vertexAttribPointer(loc.dist, 1, gl.FLOAT, false, stride, 16);
+    gl.enableVertexAttribArray(loc.col);
+    gl.vertexAttribPointer(loc.col, 3, gl.FLOAT, false, stride, 20);
+    gl.enableVertexAttribArray(loc.meta);
+    gl.vertexAttribPointer(loc.meta, 2, gl.FLOAT, false, stride, 32);
+    gl.enableVertexAttribArray(loc.side);
+    gl.vertexAttribPointer(loc.side, 1, gl.FLOAT, false, stride, 40);
 
-    gl.enableVertexAttribArray(locPos);
-    gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, stride, 0);
-    gl.enableVertexAttribArray(locNorm);
-    gl.vertexAttribPointer(locNorm, 2, gl.FLOAT, false, stride, 8);
-    gl.enableVertexAttribArray(locDist);
-    gl.vertexAttribPointer(locDist, 1, gl.FLOAT, false, stride, 16);
-    gl.enableVertexAttribArray(locCol);
-    gl.vertexAttribPointer(locCol, 3, gl.FLOAT, false, stride, 20);
-    gl.enableVertexAttribArray(locMeta);
-    gl.vertexAttribPointer(locMeta, 2, gl.FLOAT, false, stride, 32);
-    gl.enableVertexAttribArray(locSide);
-    gl.vertexAttribPointer(locSide, 1, gl.FLOAT, false, stride, 40);
-
-    gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'u_matrix'), false, matrix as unknown as Float32Array);
-    gl.uniform1f(gl.getUniformLocation(prog, 'u_mercPerPx'), mercPerPx);
-    gl.uniform1f(gl.getUniformLocation(prog, 'u_scaleK'), scaleK);
-    gl.uniform1f(gl.getUniformLocation(prog, 'u_timeSec'), timeSec);
-    gl.uniform1f(gl.getUniformLocation(prog, 'u_reducedMotion'), this.reducedMotion ? 1 : 0);
-    gl.uniform1f(gl.getUniformLocation(prog, 'u_opacity'), opacity);
+    gl.uniformMatrix4fv(loc.uMatrix, false, matrix as unknown as Float32Array);
+    gl.uniform1f(loc.uMercPerPx, mercPerPx);
+    gl.uniform1f(loc.uScaleK, scaleK);
+    gl.uniform1f(loc.uTimeSec, timeSec);
+    gl.uniform1f(loc.uReducedMotion, this.reducedMotion ? 1 : 0);
+    gl.uniform1f(loc.uOpacity, opacity);
 
     gl.drawArrays(gl.TRIANGLES, 0, vertCount);
   }
@@ -1710,7 +1815,7 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     }
 
     const m = matrix as unknown as ArrayLike<number>;
-    const rtcMatrix = new Float32Array(16);
+    const rtcMatrix = this.rtcMatrix;
     for (let i = 0; i < 16; i++) rtcMatrix[i] = m[i];
     rtcMatrix[12] = m[0] * RTC_MX + m[4] * RTC_MY + m[12];
     rtcMatrix[13] = m[1] * RTC_MX + m[5] * RTC_MY + m[13];
@@ -1727,19 +1832,25 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
     const hasLaneFocus = Boolean(this.selectedLaneId);
     const hasTrainFocus = this.focusedTripKey !== null;
     const hasFocus = hasLaneFocus || hasTrainFocus;
-    // Unified focus style: selected element is 100% full color, everything else gently recedes (~38-45% opacity)
-    const bgTrackOpacity = hasLaneFocus ? 0.38 : hasTrainFocus ? 0.48 : 0.98;
+    const dimTrackOpacity = this.journeyDimMode ? 0.18 : 0.30;
+    const bgTrackOpacity = this.journeyDimMode
+      ? 0.18
+      : hasLaneFocus
+        ? 0.38
+        : hasTrainFocus
+          ? 0.48
+          : 0.98;
 
     if (!deep) {
       if (this.overviewDimVbo && this.overviewDimVertCount > 0) {
-        this.drawTrackBuffer(gl, this.trackProg, this.overviewDimVbo, this.overviewDimVertCount, rtcMatrix, mercPerPx, 1, timeSec, 0.30);
+        this.drawTrackBuffer(gl, this.trackProg, this.overviewDimVbo, this.overviewDimVertCount, rtcMatrix, mercPerPx, 1, timeSec, dimTrackOpacity);
       }
       if (this.overviewVbo) {
-        this.drawTrackBuffer(gl, this.trackProg, this.overviewVbo, this.overviewVertCount, rtcMatrix, mercPerPx, 1, timeSec, hasFocus ? 0.42 : 0.96);
+        this.drawTrackBuffer(gl, this.trackProg, this.overviewVbo, this.overviewVertCount, rtcMatrix, mercPerPx, 1, timeSec, this.journeyDimMode ? 0.18 : hasFocus ? 0.42 : 0.96);
       }
     } else {
       if (this.deepTrackDimVbo && this.deepTrackDimVertCount > 0) {
-        this.drawTrackBuffer(gl, this.trackProg, this.deepTrackDimVbo, this.deepTrackDimVertCount, rtcMatrix, mercPerPx, scaleK, timeSec, 0.30);
+        this.drawTrackBuffer(gl, this.trackProg, this.deepTrackDimVbo, this.deepTrackDimVertCount, rtcMatrix, mercPerPx, scaleK, timeSec, dimTrackOpacity);
       }
       if (this.deepTrackVbo) {
         this.drawTrackBuffer(gl, this.trackProg, this.deepTrackVbo, this.deepTrackVertCount, rtcMatrix, mercPerPx, scaleK, timeSec, bgTrackOpacity);
@@ -1759,35 +1870,28 @@ export class RailWebGLLayer implements maplibregl.CustomLayerInterface {
       this.drawTrackBuffer(gl, this.trackProg, this.trailVbo, this.trailVertCount, rtcMatrix, mercPerPx, scaleK, timeSec, 1.0);
     }
 
-    if (this.trainVbo && this.trainVertCount > 0) {
+    if (this.trainVbo && this.trainVertCount > 0 && this.trainLocs) {
       const prog = this.trainProg;
+      const tloc = this.trainLocs;
       gl.useProgram(prog);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.trainVbo);
 
       const stride = TRAIN_FLOAT_STRIDE * 4;
-      const locPos = gl.getAttribLocation(prog, 'a_pos');
-      const locUv = gl.getAttribLocation(prog, 'a_uv');
-      const locCol = gl.getAttribLocation(prog, 'a_color');
-      const locParams = gl.getAttribLocation(prog, 'a_params');
+      gl.enableVertexAttribArray(tloc.pos);
+      gl.vertexAttribPointer(tloc.pos, 2, gl.FLOAT, false, stride, 0);
+      gl.enableVertexAttribArray(tloc.uv);
+      gl.vertexAttribPointer(tloc.uv, 2, gl.FLOAT, false, stride, 8);
+      gl.enableVertexAttribArray(tloc.col);
+      gl.vertexAttribPointer(tloc.col, 3, gl.FLOAT, false, stride, 16);
+      gl.enableVertexAttribArray(tloc.params);
+      gl.vertexAttribPointer(tloc.params, 4, gl.FLOAT, false, stride, 28);
 
-      gl.enableVertexAttribArray(locPos);
-      gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, stride, 0);
-      gl.enableVertexAttribArray(locUv);
-      gl.vertexAttribPointer(locUv, 2, gl.FLOAT, false, stride, 8);
-      gl.enableVertexAttribArray(locCol);
-      gl.vertexAttribPointer(locCol, 3, gl.FLOAT, false, stride, 16);
-      gl.enableVertexAttribArray(locParams);
-      gl.vertexAttribPointer(locParams, 4, gl.FLOAT, false, stride, 28);
-
-      gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'u_matrix'), false, rtcMatrix);
-      gl.uniform1f(gl.getUniformLocation(prog, 'u_timeSec'), timeSec);
-      gl.uniform1f(gl.getUniformLocation(prog, 'u_reducedMotion'), this.reducedMotion ? 1 : 0);
-      gl.uniform1f(gl.getUniformLocation(prog, 'u_hasFocus'), hasFocus ? 1 : 0);
+      gl.uniformMatrix4fv(tloc.uMatrix, false, rtcMatrix);
+      gl.uniform1f(tloc.uTimeSec, timeSec);
+      gl.uniform1f(tloc.uReducedMotion, this.reducedMotion ? 1 : 0);
+      gl.uniform1f(tloc.uHasFocus, this.journeyDimMode ? 2 : hasFocus ? 1 : 0);
 
       gl.drawArrays(gl.TRIANGLES, 0, this.trainVertCount);
-      if (this.focusedTripKey !== null && !this.reducedMotion) {
-        this.map.triggerRepaint();
-      }
     }
   }
 }

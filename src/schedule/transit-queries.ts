@@ -1,6 +1,20 @@
+import { PEDESTRIAN_TRANSFERS } from '../data/pedestrian-transfers.js';
 import type { RouteId, ScheduleAsset, StationBoard, StationInfo, StationsAsset } from '../data/types.js';
 
 export type DepartureStatus = 'MOVING' | 'STOPPED' | 'ARRIVING' | 'DEPARTING';
+export type JourneyModePref = 'KRL' | 'BASOETTA' | 'MRT' | 'LRT';
+export type JourneyPriority = 'fastest' | 'fewest_transfers';
+
+export const ALL_JOURNEY_MODE_PREFS: readonly JourneyModePref[] = ['KRL', 'BASOETTA', 'MRT', 'LRT'] as const;
+/** Default travel planner modes: exclude premium Airport Rail (Basoetta) unless user explicitly enables it or targets BST */
+export const DEFAULT_JOURNEY_MODE_PREFS: readonly JourneyModePref[] = ['KRL', 'MRT', 'LRT'] as const;
+
+export function getRouteModePref(routeId: RouteId): JourneyModePref {
+  if (routeId === 'BASOETTA') return 'BASOETTA';
+  if (routeId === 'MRT_NS') return 'MRT';
+  if (routeId === 'LRT_CB' || routeId === 'LRT_BK' || routeId === 'LRT_JKT') return 'LRT';
+  return 'KRL';
+}
 
 export interface StationDeparture {
   tripId: string;
@@ -40,6 +54,18 @@ export interface JourneyLeg {
   arriveSec: number;
 }
 
+export interface JourneyTransferInfo {
+  fromStationId: string;
+  fromStationName: string;
+  toStationId: string;
+  toStationName: string;
+  waitMin: number;
+  walkMin: number;
+  pedestrianTransferId?: string;
+  pedestrianNameId?: string;
+  pedestrianNameEn?: string;
+}
+
 export interface JourneyOption {
   kind: 'DIRECT' | 'TRANSFER';
   totalDurationMin: number;
@@ -48,7 +74,21 @@ export interface JourneyOption {
   transferStationId?: string;
   transferStationName?: string;
   waitMin?: number;
+  /** Detailed per-transfer info (length = legs.length - 1), including mapped pedestrian walkways */
+  transfers?: JourneyTransferInfo[];
+  /** Non-preferred modes included only when strict preferred-mode routing could not reach origin/destination */
+  usedFallbackModes?: JourneyModePref[];
   legs: JourneyLeg[];
+}
+
+export interface JourneyPlanOptions {
+  limit?: number;
+  /** Preferred transit modes; defaults to all 4 (KRL, BASOETTA, MRT, LRT) */
+  preferredModes?: readonly JourneyModePref[];
+  /** 'fastest' (earliest arrival) or 'fewest_transfers' */
+  priority?: JourneyPriority;
+  /** Max rail transfers allowed (default 2 -> up to 3 rail legs) */
+  maxTransfers?: number;
 }
 
 export interface WibClockInfo {
@@ -412,15 +452,73 @@ export function getTrainTimeline(
   });
 }
 
+interface FootpathLink {
+  toIdx: number;
+  toId: string;
+  walkMin: number;
+  pedestrianTransferId?: string;
+  pedestrianNameId?: string;
+  pedestrianNameEn?: string;
+}
+
+function buildFootpathMap(schedule: ScheduleAsset): Map<number, FootpathLink[]> {
+  const map = new Map<number, FootpathLink[]>();
+  const addLink = (fromId: string, toId: string, link: Omit<FootpathLink, 'toIdx' | 'toId'>) => {
+    const fi = schedule.stationIds.indexOf(fromId);
+    const ti = schedule.stationIds.indexOf(toId);
+    if (fi < 0 || ti < 0 || fi === ti) return;
+    if (!map.has(fi)) map.set(fi, []);
+    const list = map.get(fi)!;
+    if (!list.some((x) => x.toIdx === ti)) {
+      list.push({ toIdx: ti, toId, ...link });
+    }
+  };
+
+  for (const p of PEDESTRIAN_TRANSFERS) {
+    const meta = {
+      walkMin: p.walkMin,
+      pedestrianTransferId: p.id,
+      pedestrianNameId: p.nameId,
+      pedestrianNameEn: p.nameEn,
+    };
+    addLink(p.fromStationId, p.toStationId, meta);
+    addLink(p.toStationId, p.fromStationId, meta);
+  }
+
+  // Dukuh Atas hub direct cross-links (MRT Dukuh Atas <-> LRT Dukuh Atas & BNI City <-> LRT Dukuh Atas via JPM)
+  const jpm = PEDESTRIAN_TRANSFERS.find((p) => p.id === 'walk-jpm-dukuh-atas');
+  const dkaMeta = {
+    walkMin: 9,
+    pedestrianTransferId: jpm?.id,
+    pedestrianNameId: jpm ? `Terowongan Kendal + ${jpm.nameId}` : 'Koridor Dukuh Atas',
+    pedestrianNameEn: jpm ? `Kendal Tunnel + ${jpm.nameEn}` : 'Dukuh Atas Hub Walkway',
+  };
+  addLink('MRT_DKA', 'LRT_DKA', dkaMeta);
+  addLink('LRT_DKA', 'MRT_DKA', dkaMeta);
+  addLink('SUDB', 'LRT_DKA', { ...dkaMeta, walkMin: 8 });
+  addLink('LRT_DKA', 'SUDB', { ...dkaMeta, walkMin: 8 });
+
+  return map;
+}
+
 export function planScheduledJourneys(
   schedule: ScheduleAsset,
   stations: StationsAsset,
   originId: string,
   destId: string,
   serviceSeconds: number,
-  limit = 5,
+  limitOrOptions: number | JourneyPlanOptions = 5,
 ): JourneyOption[] {
   if (!originId || !destId || originId === destId) return [];
+  const opts: JourneyPlanOptions =
+    typeof limitOrOptions === 'number' ? { limit: limitOrOptions } : limitOrOptions;
+  const limit = opts.limit ?? 5;
+  const priority: JourneyPriority = opts.priority ?? 'fastest';
+  const maxTransfers = Math.max(0, Math.min(3, opts.maxTransfers ?? 2));
+  const preferredModes =
+    opts.preferredModes && opts.preferredModes.length > 0 ? opts.preferredModes : ALL_JOURNEY_MODE_PREFS;
+  const preferredSet = new Set<JourneyModePref>(preferredModes);
+
   const sec = ((serviceSeconds % 86400) + 86400) % 86400;
   const origIdx = schedule.stationIds.indexOf(originId);
   const destIdx = schedule.stationIds.indexOf(destId);
@@ -428,146 +526,286 @@ export function planScheduledJourneys(
 
   const stationById = new Map(stations.stations.map((s) => [s.id, s]));
   const nameOf = (id: string) => stationById.get(id)?.name || id;
-  const results: JourneyOption[] = [];
-  const maxDepart = sec + 3 * 3600;
+  const footpathsByIdx = buildFootpathMap(schedule);
 
-  // 1. Direct (0-transfer)
-  for (const trip of schedule.trips) {
-    const s = trip.s;
-    let iO = -1;
-    let iD = -1;
-    for (let i = 0; i < s.length; i++) {
-      if (s[i][0] === origIdx) iO = i;
-      else if (iO >= 0 && s[i][0] === destIdx) {
-        iD = i;
-        break;
-      }
+  // Stations where a rail-to-rail transfer makes sense: any hub, multi-route station, or pedestrian-linked station
+  const transferEligibleIdx = new Set<number>();
+  for (const id of INTERCHANGE_HUBS) {
+    const idx = schedule.stationIds.indexOf(id);
+    if (idx >= 0) transferEligibleIdx.add(idx);
+  }
+  for (const st of stations.stations) {
+    if (st.routes.length >= 2) {
+      const idx = schedule.stationIds.indexOf(st.id);
+      if (idx >= 0) transferEligibleIdx.add(idx);
     }
-    if (iO < 0 || iD < 0) continue;
-    const dep = s[iO][2];
-    const arr = s[iD][1];
-    if (dep < sec - 60 || dep > maxDepart || arr <= dep) continue;
-    results.push({
-      kind: 'DIRECT',
-      totalDurationMin: Math.max(1, Math.round((arr - dep) / 60)),
-      departSec: dep,
-      arriveSec: arr,
-      legs: [
-        {
-          tripId: trip.id,
-          trainNumber: trip.num,
-          routeId: trip.r,
-          headsign: trip.h || nameOf(destId),
-          fromId: originId,
-          fromName: nameOf(originId),
-          toId: destId,
-          toName: nameOf(destId),
-          departSec: dep,
-          arriveSec: arr,
-        },
-      ],
+  }
+  for (const idx of footpathsByIdx.keys()) transferEligibleIdx.add(idx);
+
+  interface PartialState {
+    stationIdx: number;
+    arriveSec: number;
+    minBoardSec: number;
+    departSec: number;
+    nonPrefLegs: number;
+    legs: JourneyLeg[];
+    transfers: JourneyTransferInfo[];
+    pendingWalk?: FootpathLink;
+    pendingFromId?: string;
+    pendingArrSec?: number;
+  }
+
+  const SAME_STATION_TRANSFER_SEC = 180; // 3 min minimum platform change
+  const WALK_BUFFER_SEC = 120; // 2 min gate/platform buffer on top of walkMin
+  const MAX_TRANSFER_WAIT_SEC = 45 * 60;
+  const MAX_BASOETTA_WAIT_SEC = 90 * 60; // Airport rail runs on 30-60 min headways
+  const MAX_FIRST_DEPART_SEC = sec + 3 * 3600;
+  const MAX_TRIP_END_SEC = sec + 5 * 3600;
+
+  const runSearch = (allowedSet: Set<JourneyModePref>): JourneyOption[] => {
+    const candidateTrips = schedule.trips.filter((trip) => {
+      if (!allowedSet.has(getRouteModePref(trip.r))) return false;
+      const firstDep = trip.s[0][2];
+      const lastArr = trip.s[trip.s.length - 1][1];
+      return lastArr >= sec - 60 && firstDep <= MAX_TRIP_END_SEC;
     });
-  }
 
-  // 2. 1-Transfer via major KRL interchanges (3 min min transfer, 35 min max wait)
-  const hubIndices = INTERCHANGE_HUBS.map((id) => ({ id, idx: schedule.stationIds.indexOf(id) })).filter(
-    (h) => h.idx >= 0 && h.idx !== origIdx && h.idx !== destIdx,
-  );
+    const completed: JourneyOption[] = [];
+    // Round 0 frontier: origin station (can board immediately)
+    let frontier = new Map<number, PartialState[]>();
+    frontier.set(origIdx, [
+      {
+        stationIdx: origIdx,
+        arriveSec: sec - 60,
+        minBoardSec: sec - 60,
+        departSec: sec,
+        nonPrefLegs: 0,
+        legs: [],
+        transfers: [],
+      },
+    ]);
 
-  // Pre-collect earliest reasonable leg 1 arrivals per hub and leg 2 departures per hub
-  const minTransfer = 180;
-  const maxTransfer = 35 * 60;
-  for (const hub of hubIndices) {
-    const leg1s: { trip: (typeof schedule.trips)[number]; dep: number; arr: number }[] = [];
-    const leg2s: { trip: (typeof schedule.trips)[number]; dep: number; arr: number }[] = [];
-    for (const trip of schedule.trips) {
-      const s = trip.s;
-      let iO = -1;
-      let iH = -1;
-      let iD = -1;
-      for (let i = 0; i < s.length; i++) {
-        const st = s[i][0];
-        if (st === origIdx && iO < 0) iO = i;
-        if (st === hub.idx && iH < 0) iH = i;
-        if (st === destIdx && iD < 0) iD = i;
+    const pushFrontier = (map: Map<number, PartialState[]>, stIdx: number, state: PartialState) => {
+      let bucket = map.get(stIdx);
+      if (!bucket) {
+        map.set(stIdx, [state]);
+        return;
       }
-      if (iO >= 0 && iH > iO) {
-        const dep = s[iO][2];
-        const arr = s[iH][1];
-        if (dep >= sec - 60 && dep <= sec + 5400 && arr > dep) {
-          leg1s.push({ trip, dep, arr });
+      // Dominated check: if an existing state arrives earlier/same with <= nonPrefLegs and <= legs, skip
+      for (const ex of bucket) {
+        if (
+          ex.arriveSec <= state.arriveSec &&
+          ex.nonPrefLegs <= state.nonPrefLegs &&
+          ex.legs.length <= state.legs.length
+        ) {
+          return;
         }
       }
-      if (iH >= 0 && iD > iH) {
-        const dep = s[iH][2];
-        const arr = s[iD][1];
-        if (dep >= sec && dep <= sec + 4 * 3600 && arr > dep) {
-          leg2s.push({ trip, dep, arr });
-        }
-      }
-    }
-    if (!leg1s.length || !leg2s.length) continue;
-    leg1s.sort((a, b) => a.arr - b.arr);
-    leg2s.sort((a, b) => a.dep - b.dep);
-
-    for (const l1 of leg1s.slice(0, 6)) {
-      const match = leg2s.find(
-        (l2) => l2.trip.id !== l1.trip.id && l2.dep >= l1.arr + minTransfer && l2.dep <= l1.arr + maxTransfer,
+      bucket = bucket.filter(
+        (ex) =>
+          !(
+            state.arriveSec <= ex.arriveSec &&
+            state.nonPrefLegs <= ex.nonPrefLegs &&
+            state.legs.length <= ex.legs.length
+          ),
       );
-      if (!match) continue;
-      results.push({
-        kind: 'TRANSFER',
-        totalDurationMin: Math.max(1, Math.round((match.arr - l1.dep) / 60)),
-        departSec: l1.dep,
-        arriveSec: match.arr,
-        transferStationId: hub.id,
-        transferStationName: nameOf(hub.id),
-        waitMin: Math.max(1, Math.round((match.dep - l1.arr) / 60)),
-        legs: [
-          {
-            tripId: l1.trip.id,
-            trainNumber: l1.trip.num,
-            routeId: l1.trip.r,
-            headsign: l1.trip.h || nameOf(hub.id),
-            fromId: originId,
-            fromName: nameOf(originId),
-            toId: hub.id,
-            toName: nameOf(hub.id),
-            departSec: l1.dep,
-            arriveSec: l1.arr,
-          },
-          {
-            tripId: match.trip.id,
-            trainNumber: match.trip.num,
-            routeId: match.trip.r,
-            headsign: match.trip.h || nameOf(destId),
-            fromId: hub.id,
-            fromName: nameOf(hub.id),
-            toId: destId,
-            toName: nameOf(destId),
-            departSec: match.dep,
-            arriveSec: match.arr,
-          },
-        ],
-      });
+      bucket.push(state);
+      bucket.sort((a, b) => a.nonPrefLegs - b.nonPrefLegs || a.arriveSec - b.arriveSec);
+      if (bucket.length > 3) bucket.length = 3;
+      map.set(stIdx, bucket);
+    };
+
+    for (let round = 0; round <= maxTransfers; round++) {
+      if (frontier.size === 0) break;
+      const nextFrontier = new Map<number, PartialState[]>();
+
+      for (const trip of candidateTrips) {
+        const stops = trip.s;
+        const modePref = getRouteModePref(trip.r);
+        const isNonPref = preferredSet.has(modePref) ? 0 : 1;
+
+        let bestBoardState: PartialState | null = null;
+        let bestBoardStopIdx = -1;
+        let bestBoardDep = 0;
+
+        for (let i = 0; i < stops.length; i++) {
+          const stIdx = stops[i][0];
+          const arr = stops[i][1];
+          const dep = stops[i][2];
+
+          // 1. If already riding this trip from an earlier stop, alight at destination or transfer hubs
+          if (bestBoardState && i > bestBoardStopIdx && arr > bestBoardDep) {
+            const toId = schedule.stationIds[stIdx];
+            const fromId = schedule.stationIds[stops[bestBoardStopIdx][0]];
+            const newLeg: JourneyLeg = {
+              tripId: trip.id,
+              trainNumber: trip.num,
+              routeId: trip.r,
+              headsign: trip.h || nameOf(toId),
+              fromId,
+              fromName: nameOf(fromId),
+              toId,
+              toName: nameOf(toId),
+              departSec: bestBoardDep,
+              arriveSec: arr,
+            };
+
+            const nextLegs = [...bestBoardState.legs, newLeg];
+            const nextTransfers = [...bestBoardState.transfers];
+            if (bestBoardState.legs.length > 0) {
+              const prevLeg = bestBoardState.legs[bestBoardState.legs.length - 1];
+              const pw = bestBoardState.pendingWalk;
+              const walkMin = pw ? pw.walkMin : 0;
+              const waitMin = Math.max(1, Math.round((bestBoardDep - prevLeg.arriveSec) / 60));
+              nextTransfers.push({
+                fromStationId: prevLeg.toId,
+                fromStationName: prevLeg.toName,
+                toStationId: fromId,
+                toStationName: nameOf(fromId),
+                waitMin,
+                walkMin,
+                ...(pw?.pedestrianTransferId
+                  ? {
+                      pedestrianTransferId: pw.pedestrianTransferId,
+                      pedestrianNameId: pw.pedestrianNameId,
+                      pedestrianNameEn: pw.pedestrianNameEn,
+                    }
+                  : {}),
+              });
+            }
+
+            const firstDep = nextLegs[0].departSec;
+            const nextNonPref = bestBoardState.nonPrefLegs + isNonPref;
+
+            if (stIdx === destIdx) {
+              const firstTransfer = nextTransfers[0];
+              const fallbackSet = new Set<JourneyModePref>();
+              for (const l of nextLegs) {
+                const mp = getRouteModePref(l.routeId);
+                if (!preferredSet.has(mp)) fallbackSet.add(mp);
+              }
+              completed.push({
+                kind: nextLegs.length === 1 ? 'DIRECT' : 'TRANSFER',
+                totalDurationMin: Math.max(1, Math.round((arr - firstDep) / 60)),
+                departSec: firstDep,
+                arriveSec: arr,
+                ...(firstTransfer
+                  ? {
+                      transferStationId: firstTransfer.fromStationId,
+                      transferStationName: firstTransfer.fromStationName,
+                      waitMin: firstTransfer.waitMin,
+                    }
+                  : {}),
+                ...(nextTransfers.length > 0 ? { transfers: nextTransfers } : {}),
+                ...(fallbackSet.size > 0 ? { usedFallbackModes: [...fallbackSet] } : {}),
+                legs: nextLegs,
+              });
+            } else if (round < maxTransfers && transferEligibleIdx.has(stIdx)) {
+              // Avoid revisiting a station already visited in this journey
+              const visited = nextLegs.some((l) => l.fromId === toId);
+              if (!visited) {
+                // Same-station transfer
+                pushFrontier(nextFrontier, stIdx, {
+                  stationIdx: stIdx,
+                  arriveSec: arr,
+                  minBoardSec: arr + SAME_STATION_TRANSFER_SEC,
+                  departSec: firstDep,
+                  nonPrefLegs: nextNonPref,
+                  legs: nextLegs,
+                  transfers: nextTransfers,
+                });
+
+                // Pedestrian walkway transfers to linked nearby stations (KRL <-> MRT <-> LRT)
+                const walks = footpathsByIdx.get(stIdx);
+                if (walks) {
+                  for (const w of walks) {
+                    if (w.toIdx === origIdx) continue;
+                    if (nextLegs.some((l) => l.fromId === w.toId || l.toId === w.toId)) continue;
+                    const walkSec = w.walkMin * 60 + WALK_BUFFER_SEC;
+                    pushFrontier(nextFrontier, w.toIdx, {
+                      stationIdx: w.toIdx,
+                      arriveSec: arr + w.walkMin * 60,
+                      minBoardSec: arr + walkSec,
+                      departSec: firstDep,
+                      nonPrefLegs: nextNonPref,
+                      legs: nextLegs,
+                      transfers: nextTransfers,
+                      pendingWalk: w,
+                      pendingFromId: toId,
+                      pendingArrSec: arr,
+                    });
+                  }
+                }
+              }
+            }
+          }
+
+          // 2. Check if we can board this trip cleanly at stop i from the current round's frontier
+          const statesAtStop = frontier.get(stIdx);
+          if (statesAtStop && i < stops.length - 1) {
+            for (const st of statesAtStop) {
+              if (round === 0) {
+                if (dep < sec - 60 || dep > MAX_FIRST_DEPART_SEC) continue;
+              } else {
+                const maxWait = modePref === 'BASOETTA' ? MAX_BASOETTA_WAIT_SEC : MAX_TRANSFER_WAIT_SEC;
+                if (dep < st.minBoardSec || dep > st.minBoardSec + maxWait) continue;
+                const prevLeg = st.legs[st.legs.length - 1];
+                if (prevLeg.tripId === trip.id) continue;
+              }
+              if (
+                !bestBoardState ||
+                st.nonPrefLegs < bestBoardState.nonPrefLegs ||
+                (st.nonPrefLegs === bestBoardState.nonPrefLegs && st.departSec > bestBoardState.departSec)
+              ) {
+                bestBoardState = st;
+                bestBoardStopIdx = i;
+                bestBoardDep = dep;
+              }
+            }
+          }
+        }
+      }
+
+      frontier = nextFrontier;
     }
+
+    return completed;
+  };
+
+  // Pass 1: Strict preferred modes only
+  let rawResults = runSearch(preferredSet);
+
+  // Pass 2: Soft fallback if strict preferred modes couldn't connect origin -> destination
+  if (rawResults.length === 0 && preferredSet.size < ALL_JOURNEY_MODE_PREFS.length) {
+    rawResults = runSearch(new Set<JourneyModePref>(ALL_JOURNEY_MODE_PREFS));
   }
 
-  // Deduplicate by (leg1 trip, leg2 trip) and sort by earliest arrival then shortest duration
+  // Deduplicate by exact trip chain
   const seen = new Set<string>();
-  const unique = results.filter((opt) => {
-    const key = opt.legs.map((l) => l.tripId).join('>');
+  const unique = rawResults.filter((opt) => {
+    const key = opt.legs.map((l) => `${l.tripId}:${l.fromId}->${l.toId}`).join('|');
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
   });
 
-  // Prefer direct slightly over transfers if arriving within 2 min
+  // Sort: fewest non-preferred fallback legs first, then by user priority (fastest vs fewest_transfers)
   unique.sort((a, b) => {
-    if (Math.abs(a.arriveSec - b.arriveSec) <= 120 && a.kind !== b.kind) {
-      return a.kind === 'DIRECT' ? -1 : 1;
+    const aNonPref = a.legs.filter((l) => !preferredSet.has(getRouteModePref(l.routeId))).length;
+    const bNonPref = b.legs.filter((l) => !preferredSet.has(getRouteModePref(l.routeId))).length;
+    if (aNonPref !== bNonPref) return aNonPref - bNonPref;
+
+    if (priority === 'fewest_transfers') {
+      if (a.legs.length !== b.legs.length) return a.legs.length - b.legs.length;
+      return a.arriveSec - b.arriveSec || a.totalDurationMin - b.totalDurationMin;
+    }
+
+    // Fastest: prefer direct/fewer transfers slightly when arrival is within 2 min
+    if (Math.abs(a.arriveSec - b.arriveSec) <= 120 && a.legs.length !== b.legs.length) {
+      return a.legs.length - b.legs.length;
     }
     return a.arriveSec - b.arriveSec || a.totalDurationMin - b.totalDurationMin;
   });
+
   return unique.slice(0, limit);
 }

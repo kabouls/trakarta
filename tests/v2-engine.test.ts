@@ -12,8 +12,16 @@ import {
   type StationsAsset,
 } from '../src/data/types.js';
 import { ScheduleEngine } from '../src/schedule/engine.js';
+import {
+  DEFAULT_AUTO_RULES,
+  estimateJourneyFareRp,
+  planJourneyVariants,
+  resolveActiveVariantForPreset,
+  type SavedJourneyPreset,
+} from '../src/schedule/journey-planner.js';
 import { buildLaneRailModel, buildStationLaneRails, RAIL_MAX_NODES, RAIL_TARGET_PCT } from '../src/schedule/rail-model.js';
 import {
+  getRouteModePref,
   getStationDepartures,
   getTrainTimeline,
   getWibNow,
@@ -360,5 +368,121 @@ describe('Trakarta v2 Transit Queries (Departures, Timelines, 0/1-Transfer Journ
         expect(speedKmh, `KA ${tr.trainNumber} (${tr.routeId} ${tr.fromStationId}->${tr.toStationId})`).toBeLessThan(135);
       }
     }
+  });
+
+  it('plans multi-mode journeys across KRL, MRT, LRT & Basoetta with mapped pedestrian transfers and mode preferences', () => {
+    const morningSec = 8 * 3600 + 15 * 60; // 08:15 WIB
+
+    // 1. KRL Bogor -> LRT Cibubur via Skybridge Cikoko-Cawang
+    const booToLrt = planScheduledJourneys(schedule, stations, 'BOO', 'LRT_HJM', morningSec, { limit: 3 });
+    expect(booToLrt.length).toBeGreaterThan(0);
+    const bestLrt = booToLrt[0];
+    expect(bestLrt.kind).toBe('TRANSFER');
+    expect(bestLrt.legs.some((l) => l.routeId === 'BOGOR')).toBe(true);
+    expect(bestLrt.legs.some((l) => l.routeId === 'LRT_CB')).toBe(true);
+    expect(bestLrt.transfers?.some((t) => t.pedestrianTransferId === 'walk-cikoko-cawang')).toBe(true);
+
+    // 2. MRT Lebak Bulus -> Bandara Soekarno-Hatta (Basoetta) via BNI City-MRT walkway
+    const mrtToBst = planScheduledJourneys(schedule, stations, 'MRT_LBB', 'BST', morningSec, { limit: 3 });
+    expect(mrtToBst.length).toBeGreaterThan(0);
+    expect(mrtToBst[0].legs.some((l) => l.routeId === 'MRT_NS')).toBe(true);
+    expect(mrtToBst[0].legs.some((l) => l.routeId === 'BASOETTA')).toBe(true);
+    expect(mrtToBst[0].transfers?.some((t) => t.walkMin > 0)).toBe(true);
+
+    // 3. 2-transfer multi-mode trip: Bogor (KRL) -> Bundaran HI (MRT) via Manggarai + Dukuh Atas
+    const booToMrt = planScheduledJourneys(schedule, stations, 'BOO', 'MRT_BHI', morningSec, { limit: 3 });
+    expect(booToMrt.length).toBeGreaterThan(0);
+    expect(booToMrt[0].legs.length).toBeGreaterThanOrEqual(2);
+    expect(booToMrt[0].legs[booToMrt[0].legs.length - 1].routeId).toBe('MRT_NS');
+
+    // 4. Strict mode preference: MRI -> DU with KRL only excludes Basoetta; Basoetta only returns Basoetta
+    const krlOnly = planScheduledJourneys(schedule, stations, 'MRI', 'DU', morningSec, {
+      preferredModes: ['KRL'],
+      limit: 5,
+    });
+    expect(krlOnly.length).toBeGreaterThan(0);
+    for (const opt of krlOnly) {
+      expect(opt.usedFallbackModes).toBeUndefined();
+      expect(opt.legs.every((l) => getRouteModePref(l.routeId) === 'KRL')).toBe(true);
+    }
+
+    const basoettaOnly = planScheduledJourneys(schedule, stations, 'MRI', 'DU', morningSec, {
+      preferredModes: ['BASOETTA'],
+      limit: 5,
+    });
+    expect(basoettaOnly.length).toBeGreaterThan(0);
+    for (const opt of basoettaOnly) {
+      expect(opt.usedFallbackModes).toBeUndefined();
+      expect(opt.legs.every((l) => l.routeId === 'BASOETTA')).toBe(true);
+    }
+
+    // 5. Soft fallback: BOO -> MRT_BHI with KRL-only preference still succeeds using KRL as much as possible + flags MRT fallback
+    const krlPrefToMrt = planScheduledJourneys(schedule, stations, 'BOO', 'MRT_BHI', morningSec, {
+      preferredModes: ['KRL'],
+      priority: 'fewest_transfers',
+      limit: 3,
+    });
+    expect(krlPrefToMrt.length).toBeGreaterThan(0);
+    expect(krlPrefToMrt[0].usedFallbackModes).toEqual(['MRT']);
+    expect(krlPrefToMrt[0].legs.filter((l) => getRouteModePref(l.routeId) === 'MRT').length).toBe(1);
+  });
+
+  it('computes Fastest / Cheapest / Comfiest journey variants with reference Rp fares and auto-rules', () => {
+    const morningSec = 8 * 3600 + 15 * 60;
+    const variants = planJourneyVariants(schedule, stations, 'MRI', 'DU', morningSec, ['KRL', 'BASOETTA']);
+    expect(variants.length).toBeGreaterThanOrEqual(1);
+    for (const v of variants) {
+      expect(v.estimatedFareRp).toBeGreaterThanOrEqual(3000);
+    }
+
+    // Cheapest KRL fare is Rp 3.000-6.000 while Basoetta is >= Rp 30.000
+    const krlOpts = planScheduledJourneys(schedule, stations, 'MRI', 'DU', morningSec, {
+      preferredModes: ['KRL'],
+      limit: 1,
+    });
+    const bstOpts = planScheduledJourneys(schedule, stations, 'MRI', 'DU', morningSec, {
+      preferredModes: ['BASOETTA'],
+      limit: 1,
+    });
+    expect(estimateJourneyFareRp(krlOpts[0].legs, stations)).toBeLessThanOrEqual(6000);
+    expect(estimateJourneyFareRp(bstOpts[0].legs, stations)).toBeGreaterThanOrEqual(30000);
+
+    // Optional Day/Time Auto Rules resolve weekday morning / evening / weekend properly
+    const preset: SavedJourneyPreset = {
+      id: 'p1',
+      name: 'Kantor',
+      icon: 'work',
+      originId: 'BOO',
+      destId: 'MRT_BHI',
+      preferredModes: ['KRL', 'MRT'],
+      defaultVariant: 'fastest',
+      autoRulesEnabled: true,
+      autoRules: { ...DEFAULT_AUTO_RULES },
+      createdAtMs: 0,
+    };
+    expect(
+      resolveActiveVariantForPreset(preset, {
+        serviceSeconds: 8 * 3600,
+        dayOfWeek: 1,
+        isWeekend: false,
+        dateLabel: '2026-12-28',
+      }).variant,
+    ).toBe('fastest');
+    expect(
+      resolveActiveVariantForPreset(preset, {
+        serviceSeconds: 17 * 3600 + 30 * 60,
+        dayOfWeek: 1,
+        isWeekend: false,
+        dateLabel: '2026-12-28',
+      }).variant,
+    ).toBe('comfiest');
+    expect(
+      resolveActiveVariantForPreset(preset, {
+        serviceSeconds: 10 * 3600,
+        dayOfWeek: 6,
+        isWeekend: true,
+        dateLabel: '2026-12-26',
+      }).variant,
+    ).toBe('cheapest');
   });
 });

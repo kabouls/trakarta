@@ -16,12 +16,13 @@ export interface TrakartaMapHandle {
   map: maplibregl.Map;
   railLayer: RailWebGLLayer;
   setRouteFilter: (filter: RouteFilterSpec) => void;
+  setJourneyDimMode: (active: boolean) => void;
   setSelectedStation: (stationId: string | null) => void;
   setSelectedPedestrianTransfer: (transferId: string | null, stationId: string | null, locale: Locale) => void;
   setStationOverlays: (alerts: ServiceAlert[], crowd: CrowdSnapshot) => void;
   flyToStation: (lon: number, lat: number, zoom?: number, hasCallout?: boolean) => void;
   fitBoundsInViewport: (bounds: [[number, number], [number, number]], hasCallout?: boolean) => void;
-  centerOnPoint: (lon: number, lat: number, hasCallout?: boolean) => void;
+  centerOnPoint: (lon: number, lat: number, hasCallout?: boolean, force?: boolean) => void;
   setFollowLock: (active: boolean) => void;
   isKpbInView: () => boolean;
 }
@@ -171,11 +172,8 @@ function stationsToGeoJson(stations: StationsAsset): GeoJSON.FeatureCollection<G
         shapeIcon = isTransit ? 'trakarta-krl-sq-t' : 'trakarta-krl-sq';
       } else if (primaryMode === 'MRT') {
         shapeIcon = isTransit ? 'trakarta-mrt-tri-t' : 'trakarta-mrt-tri';
-      } else if (primaryMode === 'LRT') {
-        strokeColor =
-          primaryRoute === 'LRT_JKT' ? '#ea580c' : primaryRoute === 'LRT_BK' ? '#0d9488' : '#0284c7';
-        transitTextColor = strokeColor;
       }
+      // LRT uses circle dots with standardized #0f172a black outline matching KRL & MRT!
       const shapeIconSel = shapeIcon ? `${shapeIcon}-sel` : '';
 
       return {
@@ -587,7 +585,7 @@ export async function createTrakartaMap(options: {
         'line-opacity': ['case', ['get', 'selected'], 0.88, ['get', 'highlighted'], 0.72, 0.52],
       },
     },
-    'trakarta-station-dots',
+    railLayer.id,
   );
 
   map.addLayer(
@@ -600,11 +598,11 @@ export async function createTrakartaMap(options: {
       paint: {
         'line-color': ['case', ['get', 'selected'], '#0f766e', ['get', 'highlighted'], '#0d9488', '#64748b'],
         'line-width': ['case', ['get', 'selected'], 3.4, ['get', 'highlighted'], 2.8, 2.2],
-        'line-dasharray': [0.55, 1.75],
+        'line-dasharray': [2.2, 1.4],
         'line-opacity': ['case', ['get', 'selected'], 0.92, ['get', 'highlighted'], 0.78, 0.56],
       },
     },
-    'trakarta-station-dots',
+    railLayer.id,
   );
 
   // Generous invisible hit area so tapping/clicking walkways on mobile & desktop is effortless
@@ -621,29 +619,32 @@ export async function createTrakartaMap(options: {
         'line-opacity': 0.01,
       },
     },
-    'trakarta-station-dots',
+    railLayer.id,
   );
 
-  map.addLayer({
-    id: 'trakarta-walk-label',
-    type: 'symbol',
-    source: 'trakarta-pedestrian-transfers',
-    minzoom: 14.3,
-    layout: {
-      'symbol-placement': 'line-center',
-      'text-field': ['get', 'label'],
-      'text-font': ['Noto Sans Regular'],
-      'text-size': ['case', ['get', 'selected'], 11, 10],
-      'text-offset': [0, -0.85],
-      'text-allow-overlap': false,
+  map.addLayer(
+    {
+      id: 'trakarta-walk-label',
+      type: 'symbol',
+      source: 'trakarta-pedestrian-transfers',
+      minzoom: 14.3,
+      layout: {
+        'symbol-placement': 'line-center',
+        'text-field': ['get', 'label'],
+        'text-font': ['Noto Sans Regular'],
+        'text-size': ['case', ['get', 'selected'], 11, 10],
+        'text-offset': [0, -0.85],
+        'text-allow-overlap': false,
+      },
+      paint: {
+        'text-color': ['case', ['get', 'selected'], '#0f766e', '#475569'],
+        'text-halo-color': 'rgba(255,255,255,0.92)',
+        'text-halo-width': 1.8,
+        'text-opacity': ['case', ['get', 'selected'], 1.0, ['get', 'highlighted'], 0.92, 0.74],
+      },
     },
-    paint: {
-      'text-color': ['case', ['get', 'selected'], '#0f766e', '#475569'],
-      'text-halo-color': 'rgba(255,255,255,0.92)',
-      'text-halo-width': 1.8,
-      'text-opacity': ['case', ['get', 'selected'], 1.0, ['get', 'highlighted'], 0.92, 0.74],
-    },
-  });
+    railLayer.id,
+  );
 
   map.on('click', 'trakarta-station-dots', (e) => {
     const id = e.features?.[0]?.properties?.id;
@@ -715,9 +716,11 @@ export async function createTrakartaMap(options: {
   };
 
   let activeRouteFilter: RouteFilterSpec = 'ALL';
+  let journeyDimMode = false;
   let lastDeepFilterState = false;
   const applyStationLayerFilters = (deep: boolean) => {
-    // Only filter out board stations in deep zoom; keep all other routes' stations gently visible at 30% opacity!
+    // Only filter out board stations in deep zoom; keep all other routes' stations gently visible evenly (18% during journey mode, 30% normally)
+    const dimOpacity = journeyDimMode ? 0.18 : 0.3;
     const lrtFilter: maplibregl.FilterSpecification = deep
       ? ['all', ['==', ['get', 'primaryMode'], 'LRT'], ['!', ['get', 'hasBoard']]]
       : ['==', ['get', 'primaryMode'], 'LRT'];
@@ -736,12 +739,12 @@ export async function createTrakartaMap(options: {
     let opacityExpr: maplibregl.ExpressionSpecification | number = 1.0;
     if (!isAllRouteFilter(activeRouteFilter)) {
       if (typeof activeRouteFilter === 'string') {
-        opacityExpr = ['case', ['in', activeRouteFilter, ['get', 'routesCsv']], 1.0, 0.3];
+        opacityExpr = ['case', ['in', activeRouteFilter, ['get', 'routesCsv']], 1.0, dimOpacity];
       } else if (activeRouteFilter.length === 0) {
-        opacityExpr = 0.3;
+        opacityExpr = dimOpacity;
       } else {
         const routeChecks = activeRouteFilter.map((r) => ['in', r, ['get', 'routesCsv']]);
-        opacityExpr = ['case', ['any', ...routeChecks], 1.0, 0.3] as unknown as maplibregl.ExpressionSpecification;
+        opacityExpr = ['case', ['any', ...routeChecks], 1.0, dimOpacity] as unknown as maplibregl.ExpressionSpecification;
       }
     }
     map.setPaintProperty('trakarta-station-dots', 'circle-opacity', opacityExpr);
@@ -765,6 +768,7 @@ export async function createTrakartaMap(options: {
   notifyView();
 
   let lastZoomInteractMs = 0;
+  let followLockActive = false;
   const markZoomInteract = () => {
     lastZoomInteractMs = performance.now();
   };
@@ -795,6 +799,12 @@ export async function createTrakartaMap(options: {
     setRouteFilter(filter) {
       activeRouteFilter = filter;
       railLayer.setRouteFilter(filter);
+      applyStationLayerFilters(map.getZoom() >= 15.6);
+    },
+    setJourneyDimMode(active) {
+      if (journeyDimMode === active) return;
+      journeyDimMode = active;
+      railLayer.setJourneyDimMode(active);
       applyStationLayerFilters(map.getZoom() >= 15.6);
     },
     setSelectedStation(stationId: string | null) {
@@ -898,16 +908,18 @@ export async function createTrakartaMap(options: {
         essential: true,
       });
     },
-    centerOnPoint(lon, lat, hasCallout = true) {
+    centerOnPoint(lon, lat, hasCallout = true, force = false) {
       // Never interrupt an active flyTo, pinch-zoom, wheel zoom, or +/- button zoom animation!
       if (map.isMoving() || map.isZooming() || map.isRotating()) return;
-      if (performance.now() - lastZoomInteractMs < 360) return;
+      if (!force && performance.now() - lastZoomInteractMs < 360) return;
       map.jumpTo({
         center: [lon, lat],
         padding: computeAvailablePadding(hasCallout),
       });
     },
     setFollowLock(active: boolean) {
+      if (followLockActive === active) return;
+      followLockActive = active;
       // Must disable before re-enabling in MapLibre GL so `{ around: 'center' }` actually takes effect!
       map.scrollZoom.disable();
       map.touchZoomRotate.disable();

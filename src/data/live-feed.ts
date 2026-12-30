@@ -235,3 +235,31 @@ export function getActiveAlertsForRoute(
       a.affectedRoutes.includes(routeId)
   );
 }
+
+export interface JourneyFeedbackSubmit {
+  rating: number;
+  note?: string;
+  originId: string;
+  destId: string;
+  variant: string;
+  modes: string;
+  source: 'preset' | 'instant';
+  platform: 'web' | 'android';
+}
+
+export async function submitJourneyFeedback(
+  payload: JourneyFeedbackSubmit
+): Promise<{ ok: boolean; stored?: boolean }> {
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/journey-feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) return { ok: false };
+    const data = (await res.json()) as { ok?: boolean; stored?: boolean };
+    return { ok: Boolean(data.ok), stored: data.stored };
+  } catch {
+    return { ok: false };
+  }
+}

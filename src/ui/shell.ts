@@ -14,13 +14,16 @@ import {
   type TransitMode,
 } from '../data/types.js';
 import { pickStationFact } from '../data/station-facts.js';
+import { createTrainMotionGlyph } from './train-motion-icon.js';
 import {
   getPedestrianTransfersForStation,
   type PedestrianTransferPath,
   type WalkStepIcon,
 } from '../data/pedestrian-transfers.js';
 import { formatClock, t } from '../lib/i18n.js';
+import type { SavedJourneyPreset } from '../schedule/journey-planner.js';
 import type { LaneRailModel, RailTrainMotionPhase, RouteVerticalModel, StationLaneIllustration } from '../schedule/rail-model.js';
+import { JourneyUiController, PRESET_ICON_SVGS } from './journey-ui.js';
 import type { JourneyOption, StationDeparture, TrainTimelineStop } from '../schedule/transit-queries.js';
 import { createSquircleIcon, createTransitIcon } from './icons.js';
 import { COMMUNITY_LINKS } from './welcome-modal.js';
@@ -99,6 +102,9 @@ export interface ShellCallbacks {
   onOpenWelcome: () => void;
   onOpenQris: () => void;
   onCrowdUpdated?: (snapshot: CrowdSnapshot) => void;
+  onQuickTravelFromStation?: (stationId: string, role: 'origin' | 'dest') => void;
+  getSavedPresets?: () => SavedJourneyPreset[];
+  onSelectSavedPreset?: (preset: SavedJourneyPreset) => void;
 }
 
 export interface DataCounts {
@@ -147,6 +153,7 @@ export class TrakartaShell {
 
   private journeyOrigin = 'BOO';
   private journeyDest = 'THB';
+  private journeyUi: JourneyUiController | null = null;
 
   private routePillsEl: HTMLElement;
   private sidebarEl: HTMLElement;
@@ -232,13 +239,15 @@ export class TrakartaShell {
     this.renderStaticChrome();
     window.addEventListener('resize', () => this.syncHeaderPlacement());
 
-    // Collapse expanded mobile bottom sheet when tapping anywhere on the map or top UI elements
+    // Collapse expanded mobile bottom sheet when tapping anywhere on the map or top UI elements,
+    // EXCEPT when tapping inside an open modal (e.g. Station Picker / Wizard) or while previewing a planned route!
     document.addEventListener('pointerdown', (e) => {
       if (window.innerWidth > 768 || !this.sheetExpanded) return;
-      const target = e.target as Node | null;
-      if (target && !this.sidebarEl.contains(target)) {
-        this.setSheetExpanded(false);
-      }
+      const target = e.target as HTMLElement | null;
+      if (!target || this.sidebarEl.contains(target)) return;
+      if (target.closest('.welcome-backdrop, .jp-picker-backdrop')) return;
+      if (this.activeTab === 'journey' && this.journeyUi?.isRoutePreviewActive()) return;
+      this.setSheetExpanded(false);
     });
   }
 
@@ -261,7 +270,7 @@ export class TrakartaShell {
     } catch {}
   }
 
-  private setSheetExpanded(expanded: boolean): void {
+  public setSheetExpanded(expanded: boolean): void {
     this.sheetExpanded = expanded;
     this.sidebarEl.classList.toggle('is-expanded', expanded);
   }
@@ -387,6 +396,20 @@ export class TrakartaShell {
     if (this.simMode === enabled) return;
     this.simMode = enabled;
     this.renderStaticChrome();
+  }
+
+  public setJourneyUi(ui: JourneyUiController): void {
+    this.journeyUi = ui;
+    if (this.activeTab === 'journey') {
+      this.renderStaticChrome();
+    }
+  }
+
+  public openJourneyTab(): void {
+    this.activeTab = 'journey';
+    this.hideCallout();
+    this.renderStaticChrome();
+    this.setSheetExpanded(true);
   }
 
   public setPlaying(playing: boolean): void {
@@ -721,12 +744,14 @@ export class TrakartaShell {
     const str = t(this.locale);
     const hasStaggered = rail.trains.some((tr) => tr.staggerRow === 1);
     const railWrap = document.createElement('div');
-    railWrap.className = `callout-rail${isStriped ? ' is-striped' : ''}${hasStaggered ? ' has-staggered' : ''}`;
+    railWrap.className = `callout-rail${isStriped ? ' is-striped' : ''}${hasStaggered ? ' has-staggered' : ''}${rail.isOriginMode ? ' is-origin-mode' : ''}`;
     railWrap.style.setProperty('--accent', accentColor);
 
     const head = document.createElement('div');
     head.className = 'callout-rail-head';
-    head.textContent = str.approachingTrains;
+    head.textContent = rail.isOriginMode
+      ? (this.locale === 'id' ? 'Keberangkatan dari stasiun ini' : 'Departures from this station')
+      : str.approachingTrains;
 
     const track = document.createElement('div');
     track.className = 'callout-rail-track';
@@ -737,8 +762,9 @@ export class TrakartaShell {
 
     rail.nodes.forEach((node, idx) => {
       const isFirst = idx === 0 && !node.isTarget;
+      const isLast = idx === rail.nodes.length - 1 && !node.isTarget;
       const stopEl = document.createElement('div');
-      stopEl.className = `callout-rail-stop${node.isTarget ? ' is-target' : ''}${isFirst ? ' is-first' : ''}`;
+      stopEl.className = `callout-rail-stop${node.isTarget ? ' is-target' : ''}${isFirst ? ' is-first' : ''}${isLast ? ' is-last' : ''}`;
       stopEl.style.left = `${node.positionPct}%`;
       const dotEl = document.createElement('span');
       const isTransit = TRANSIT_STATION_IDS.has(node.stationId);
@@ -752,14 +778,15 @@ export class TrakartaShell {
     });
 
     for (const tr of rail.trains) {
-      const alignRight = !tr.isOutsideWindow && !tr.isDeparting && (tr.atTarget || tr.positionPct >= 82);
-      const alignLeft = !tr.isOutsideWindow && !tr.isDeparting && !alignRight && tr.positionPct <= 18;
+      const alignRight = !tr.isOutsideWindow && !tr.isDeparting && ((!rail.isOriginMode && tr.atTarget) || tr.positionPct >= 82);
+      const alignLeft = !tr.isOutsideWindow && !tr.isDeparting && !alignRight && ((rail.isOriginMode && tr.atTarget) || tr.positionPct <= 18);
       const badge = document.createElement('button');
       badge.type = 'button';
       badge.className =
         `callout-rail-train${tr.staggerRow === 1 ? ' is-staggered' : ''}` +
         `${tr.isOutsideWindow ? ' is-outside' : ''}` +
         `${tr.isDeparting ? ' is-departing' : ''}` +
+        `${tr.isStandby ? ' is-standby' : ''}` +
         `${alignRight ? ' is-align-right' : ''}` +
         `${alignLeft ? ' is-align-left' : ''}`;
       if (!tr.isOutsideWindow && !alignRight && !alignLeft) {
@@ -774,42 +801,32 @@ export class TrakartaShell {
       }
 
       const totalMins = Math.max(1, Math.round(tr.etaSec / 60));
+      const etaShort =
+        totalMins >= 60
+          ? `${Math.floor(totalMins / 60)}${this.locale === 'id' ? 'j' : 'h'} ${totalMins % 60}m`
+          : `${totalMins} ${str.etaMin}`;
       const etaStr = tr.isDeparting
         ? str.departing
-        : tr.atTarget
-          ? str.arriving
-          : totalMins >= 60
-            ? `${Math.floor(totalMins / 60)}${this.locale === 'id' ? 'j' : 'h'} ${totalMins % 60}m`
-            : `${totalMins} ${str.etaMin}`;
+        : tr.isStandby && tr.isTerminating
+          ? (this.locale === 'id' ? 'Balik arah' : 'Turnaround')
+          : tr.isStandby
+            ? `Standby · ${etaShort}`
+            : tr.isOriginating && !tr.atTarget
+              ? `${this.locale === 'id' ? 'Siap' : 'Ready'} · ${etaShort}`
+              : tr.atTarget
+                ? (tr.isOriginating ? (this.locale === 'id' ? 'Berangkat' : 'Boarding') : str.arriving)
+                : etaShort;
 
       const txt = document.createElement('span');
       txt.textContent = etaStr;
 
       if (tr.isOutsideWindow) {
         // Train is upstream beyond the 4 shown nodes: outlined stroke-only chip with « on the left
-        const outGlyph = document.createElement('span');
-        outGlyph.className = 'rail-motion-glyph is-outside';
-        outGlyph.setAttribute('aria-hidden', 'true');
-        outGlyph.innerHTML =
-          '<svg width="11" height="10" viewBox="0 0 11 10"><path d="M5.3 1.8L1.8 5l3.5 3.2M9.7 1.8L6.2 5l3.5 3.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-        badge.append(outGlyph, txt);
+        badge.append(createTrainMotionGlyph('OUTSIDE'), txt);
+      } else if (tr.isStandby) {
+        badge.append(createTrainMotionGlyph('STANDBY'), txt);
       } else {
-        // Motion indicator on the head (right) side of the chip:
-        // STOPPED -> vertical bar | , TRANSITION (departing/arriving) -> 1 chevron › , MOVING -> 2 chevrons »
-        const glyph = document.createElement('span');
-        glyph.className = `rail-motion-glyph is-${tr.motionPhase.toLowerCase()}`;
-        glyph.setAttribute('aria-hidden', 'true');
-        if (tr.motionPhase === 'STOPPED') {
-          glyph.innerHTML =
-            '<svg width="6" height="10" viewBox="0 0 6 10"><path d="M3 1.2v7.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
-        } else if (tr.motionPhase === 'TRANSITION') {
-          glyph.innerHTML =
-            '<svg width="7" height="10" viewBox="0 0 7 10"><path d="M1.5 1.8L5.2 5 1.5 8.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-        } else {
-          glyph.innerHTML =
-            '<svg width="11" height="10" viewBox="0 0 11 10"><path d="M1.3 1.8L4.8 5 1.3 8.2M5.7 1.8L9.2 5 5.7 8.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-        }
-        badge.append(txt, glyph);
+        badge.append(txt, createTrainMotionGlyph(tr.motionPhase));
       }
 
       badge.title = `KA ${tr.trainNumber} (${tr.headsign}) · ${formatClock(tr.arrivalSec).slice(0, 5)} WIB`;
@@ -838,6 +855,28 @@ export class TrakartaShell {
         emptyEl.textContent = str.noTrainsOnLane;
       }
       railWrap.append(emptyEl);
+    } else {
+      const standbyTr = rail.trains.find((tr) => tr.isStandby);
+      if (standbyTr) {
+        const hint = document.createElement('div');
+        hint.className = 'callout-rail-standby-hint';
+        hint.textContent = standbyTr.isTerminating
+          ? this.locale === 'id'
+            ? 'Perjalanan berakhir di stasiun ini · Penumpang turun sebelum balik arah (estimasi jadwal)'
+            : 'Trip ends here · Train empties before turnaround (schedule estimate)'
+          : this.locale === 'id'
+            ? 'Menunggu jadwal keberangkatan berikutnya · Pembukaan pintu mengikuti petugas (estimasi jadwal)'
+            : 'Waiting for next scheduled departure · Door opening follows station staff (schedule estimate)';
+        railWrap.append(hint);
+      } else if (rail.isOriginMode && rail.nextOriginEtaMin) {
+        const hint = document.createElement('div');
+        hint.className = 'callout-rail-standby-hint';
+        hint.textContent =
+          this.locale === 'id'
+            ? `Keberangkatan berikutnya est. ${rail.nextOriginEtaMin} mnt lagi · Estimasi jadwal`
+            : `Next departure est. ${rail.nextOriginEtaMin} min · Schedule estimate`;
+        railWrap.append(hint);
+      }
     }
     return railWrap;
   }
@@ -975,6 +1014,34 @@ export class TrakartaShell {
 
     this.calloutEl.append(headerRow, dotsRow);
     if (walkLinksRow) this.calloutEl.append(walkLinksRow);
+
+    // Compact 2-button Quick Travel Strip ("Mulai Perjalanan" -> "Dari sini →" / "→ Ke sini")
+    if (this.callbacks.onQuickTravelFromStation) {
+      const qtBox = document.createElement('div');
+      qtBox.className = 'station-qt-box';
+
+      const qtTitle = document.createElement('div');
+      qtTitle.className = 'station-qt-title';
+      qtTitle.textContent = this.locale === 'id' ? 'Mulai Perjalanan' : 'Start Journey';
+
+      const qtStrip = document.createElement('div');
+      qtStrip.className = 'station-quick-travel';
+      const fromBtn = document.createElement('button');
+      fromBtn.type = 'button';
+      fromBtn.className = 'station-qt-btn is-primary';
+      fromBtn.textContent = this.locale === 'id' ? 'Dari sini →' : 'From here →';
+      fromBtn.addEventListener('click', () => this.callbacks.onQuickTravelFromStation!(station.id, 'origin'));
+
+      const toBtn = document.createElement('button');
+      toBtn.type = 'button';
+      toBtn.className = 'station-qt-btn';
+      toBtn.textContent = this.locale === 'id' ? '→ Ke sini' : '→ Go here';
+      toBtn.addEventListener('click', () => this.callbacks.onQuickTravelFromStation!(station.id, 'dest'));
+
+      qtStrip.append(fromBtn, toBtn);
+      qtBox.append(qtTitle, qtStrip);
+      this.calloutEl.append(qtBox);
+    }
     const stCrowdBadge = renderCrowdBadge(
       getCrowdForTarget(this.crowdSnapshot, 'station', station.id),
       this.locale
@@ -1344,20 +1411,7 @@ export class TrakartaShell {
   }
 
   private createMotionGlyphSvg(phase: RailTrainMotionPhase): HTMLElement {
-    const glyph = document.createElement('span');
-    glyph.className = `rail-motion-glyph is-${phase.toLowerCase()}`;
-    glyph.setAttribute('aria-hidden', 'true');
-    if (phase === 'STOPPED') {
-      glyph.innerHTML =
-        '<svg width="6" height="10" viewBox="0 0 6 10"><path d="M3 1.2v7.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
-    } else if (phase === 'TRANSITION') {
-      glyph.innerHTML =
-        '<svg width="7" height="10" viewBox="0 0 7 10"><path d="M1.5 1.8L5.2 5 1.5 8.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    } else {
-      glyph.innerHTML =
-        '<svg width="11" height="10" viewBox="0 0 11 10"><path d="M1.3 1.8L4.8 5 1.3 8.2M5.7 1.8L9.2 5 5.7 8.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    }
-    return glyph;
+    return createTrainMotionGlyph(phase);
   }
 
   public showRouteCallout(model: RouteVerticalModel): void {
@@ -2032,6 +2086,9 @@ export class TrakartaShell {
     this.journeyResultsEl = null;
     this.routeCountEls.clear();
 
+    if (this.activeTab !== 'journey') {
+      this.journeyUi?.clearPreview();
+    }
     if (this.activeTab === 'overview') {
       this.renderOverviewTab(body);
     } else if (this.activeTab === 'journey') {
@@ -2380,6 +2437,10 @@ export class TrakartaShell {
   }
 
   private renderJourneyTab(body: HTMLElement): void {
+    if (this.journeyUi) {
+      this.journeyUi.renderPerjalananTab(body);
+      return;
+    }
     const str = t(this.locale);
     const form = document.createElement('div');
     form.className = 'journey-form';
@@ -2525,7 +2586,7 @@ export class TrakartaShell {
     const isId = this.locale === 'id';
     const str = t(this.locale);
     interface SearchSuggestion {
-      kind: 'station' | 'train' | 'route';
+      kind: 'station' | 'train' | 'route' | 'preset';
       tag: string;
       title: string;
       sub: string;
@@ -2533,7 +2594,25 @@ export class TrakartaShell {
       station?: StationInfo;
       train?: ActiveTrainMeta;
       routeId?: RouteId;
+      preset?: SavedJourneyPreset;
     }
+
+    const savedPresets = this.callbacks.getSavedPresets?.() ?? [];
+    const stNameById = new Map(this.stations.map((s) => [s.id, s.name]));
+    const rankedPresets = savedPresets
+      .map((preset) => {
+        const nm = preset.name.toLowerCase();
+        const oNm = (stNameById.get(preset.originId) || preset.originId).toLowerCase();
+        const dNm = (stNameById.get(preset.destId) || preset.destId).toLowerCase();
+        let sc = 0;
+        if (nm === q) sc = 104;
+        else if (nm.startsWith(q)) sc = 96;
+        else if (nm.includes(q)) sc = 82;
+        else if (oNm.includes(q) || dNm.includes(q)) sc = 64;
+        return { preset, score: sc };
+      })
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score);
 
     const ROUTE_ALIASES: Record<RouteId, readonly string[]> = {
       BOGOR: ['bogor', 'commuter line bogor', 'krl bogor', 'lin bogor', 'nambo', 'merah', 'red line'],
@@ -2613,13 +2692,30 @@ export class TrakartaShell {
       };
     };
 
-    // Slot 1: Closest direct match across routes, trains, and stations
+    // Slot 1: Closest direct match across saved presets, routes, trains, and stations
+    const topPreset = rankedPresets[0];
     const topRoute = rankedRoutes[0];
     const topStation = rankedStations[0];
     const topTrain = rankedTrains[0];
     let anchorStation: StationInfo | null = topStation?.st ?? null;
 
     if (
+      topPreset &&
+      (!topRoute || topPreset.score >= topRoute.score) &&
+      (!topStation || topPreset.score >= topStation.score) &&
+      (!topTrain || topPreset.score >= topTrain.score)
+    ) {
+      const p = topPreset.preset;
+      picks.push({
+        kind: 'preset',
+        tag: isId ? 'Rute Tersimpan' : 'Saved Route',
+        title: p.name,
+        sub: `${stNameById.get(p.originId) || p.originId} → ${stNameById.get(p.destId) || p.destId}`,
+        color: '#2563EB',
+        preset: p,
+      });
+      usedIds.add(`pr:${p.id}`);
+    } else if (
       topRoute &&
       (!topStation || topRoute.score >= topStation.score) &&
       (!topTrain || topRoute.score >= topTrain.score)
@@ -2649,6 +2745,22 @@ export class TrakartaShell {
         station: st,
       });
       usedIds.add(`st:${st.id}`);
+    }
+
+    // Include any additional matching saved presets
+    for (const cand of rankedPresets) {
+      if (picks.length >= 4) break;
+      if (usedIds.has(`pr:${cand.preset.id}`)) continue;
+      const p = cand.preset;
+      picks.push({
+        kind: 'preset',
+        tag: isId ? 'Rute Tersimpan' : 'Saved Route',
+        title: p.name,
+        sub: `${stNameById.get(p.originId) || p.originId} → ${stNameById.get(p.destId) || p.destId}`,
+        color: '#2563EB',
+        preset: p,
+      });
+      usedIds.add(`pr:${p.id}`);
     }
 
     // Include additional matching routes (e.g. searching "lrt" shows all 3 LRT lines, or searching "bogor" shows Bogor line + Bogor station)
@@ -2776,8 +2888,19 @@ export class TrakartaShell {
       const rowMain = document.createElement('div');
       rowMain.className = 'search-result-row';
 
-      const iconKind = item.kind === 'train' ? 'train' : item.kind === 'route' ? 'track' : 'station';
-      const iconBadge = createSquircleIcon(iconKind, item.color, 'md');
+      const iconBadge =
+        item.kind === 'preset' && item.preset
+          ? (() => {
+              const s = document.createElement('span');
+              s.className = 'jp-search-preset-ico';
+              s.innerHTML = PRESET_ICON_SVGS[item.preset.icon] || PRESET_ICON_SVGS.pin;
+              return s;
+            })()
+          : createSquircleIcon(
+              item.kind === 'train' ? 'train' : item.kind === 'route' ? 'track' : 'station',
+              item.color,
+              'md',
+            );
       const textCol = document.createElement('div');
       textCol.className = 'search-result-text';
 
@@ -2817,6 +2940,9 @@ export class TrakartaShell {
         } else if (item.kind === 'route' && item.routeId) {
           if (this.searchInputEl) this.searchInputEl.value = item.title;
           this.callbacks.onRouteFilterChange(item.routeId);
+        } else if (item.kind === 'preset' && item.preset) {
+          if (this.searchInputEl) this.searchInputEl.value = item.preset.name;
+          this.callbacks.onSelectSavedPreset?.(item.preset);
         }
       });
       el.append(btn);
